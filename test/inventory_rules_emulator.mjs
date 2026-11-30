@@ -55,6 +55,16 @@ await commit([write('is_products/'+product,{name:'Tester',sku:'T1',category:'Dem
 await commit(movement(id('I'),'opening',source,0,12,12));
 await commit(movement(id('V'),'sale',source,12,1,-1));
 assert.equal(await quantity(source),11);
+const recyclePath='is_recycle/History_'+id('V');
+const recycle=write(recyclePath,{group:'History',recordId:id('V'),label:'Fixture movement',actor:uid,deletedAt:stamp});
+await commit([recycle],other.idToken,403);
+await commit([{...recycle,update:{...recycle.update,name:prefix+'is_recycle/wrong'}}],token,403);
+await commit([recycle]);
+await request(db+'/'+recyclePath,{credential:other.idToken},403);
+assert.equal(await quantity(source),11);
+await commit([{delete:prefix+recyclePath}],other.idToken,403);
+await commit([{delete:prefix+recyclePath}]);
+assert.equal(await quantity(source),11);
 
 const dispatchId=id('D');
 const arrive=id('A');

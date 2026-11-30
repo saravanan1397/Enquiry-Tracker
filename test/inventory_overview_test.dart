@@ -92,6 +92,35 @@ class _Store implements InventoryStore {
   Future<InventoryRows> deletedProducts() async =>
       recycled ? products() : _Rows([]);
   @override
+  Future<List<InventoryRow>> recycledRecords() async =>
+      _recycle.values.toList();
+  final _recycle = <String, InventoryRow>{};
+  @override
+  Future<void> setRecordsRecycled(List<InventoryRecycleTarget> targets,
+      {required bool recycled}) async {
+    for (final target in targets) {
+      final key = inventoryRecycleKey(target.group, target.id);
+      if (recycled) {
+        _recycle[key] = _Row(key, {
+          'group': target.group,
+          'recordId': target.id,
+          'label': target.label,
+          'deletedAt': 'fixture timestamp',
+        });
+      } else {
+        _recycle.remove(key);
+      }
+    }
+  }
+
+  @override
+  Future<void> recycleProducts(List<String> ids) async {
+    for (final id in ids) {
+      await setProductRecycled(id, recycled: true);
+    }
+  }
+
+  @override
   Future<void> setProductRecycled(String id, {required bool recycled}) async {
     expect(id, 'p1');
     this.recycled = recycled;
@@ -672,7 +701,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(type).dy,
         greaterThan(tester.getBottomLeft(search).dy));
-    expect(tester.getSize(historyTable).width, 884);
+    expect(tester.getSize(historyTable).width, 958);
     expect(tester.takeException(), isNull);
   });
 
@@ -843,7 +872,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Cookware Fixture'), findsWidgets);
     expect(find.text('Record Movement'), findsNothing);
-    expect(find.text('Actions'), findsNothing);
+    expect(find.text('Actions'), findsOneWidget);
     await tester.tap(find.text('Physical Stocks'));
     await tester.pumpAndSettle();
     await tester
@@ -863,6 +892,48 @@ void main() {
     expect(store.posted?.quantity, 7);
     expect(store.posted?.type, 'count');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('transfer row and filtered bulk actions recycle without posting',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = _Store(withStock: true);
+    await tester
+        .pumpWidget(MaterialApp(home: InventoryWidgetScreen(store: store)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transfers'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+        find.byTooltip('Delete Cookware Fixture · SSH Warehouse → SSH TNHB'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move to Recycle Bin'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cookware Fixture'), findsNothing);
+    await tester.tap(find.text('Recycle Bin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore record').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Back to Transfers'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cookware Fixture'), findsOneWidget);
+    final bulk = find.widgetWithText(OutlinedButton, 'Delete matching records');
+    final search = find.widgetWithText(TextField, 'Search transfers');
+    await tester.enterText(search, 'not a match');
+    await tester.pumpAndSettle();
+    expect(tester.widget<OutlinedButton>(bulk).onPressed, isNull);
+    await tester.enterText(search, 'SSH TNHB');
+    await tester.pumpAndSettle();
+    await tester.tap(bulk);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move to Recycle Bin'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cookware Fixture'), findsNothing);
+    expect((await store.recycledRecords()).length, 1);
+    expect(store.transfers, isEmpty);
+    expect(store.posted, isNull);
   });
 
   testWidgets('products can be recycled and restored without changing stock',

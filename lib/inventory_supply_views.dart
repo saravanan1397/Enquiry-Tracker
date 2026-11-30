@@ -23,10 +23,12 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
   Widget _productBinContent(BuildContext context, InventoryRows data) =>
       _supplyPage(
         context,
-        'Product Recycle Bin',
-        'Back to Products',
+        _section == 'Products' && _recycled.isEmpty
+            ? 'Product Recycle Bin'
+            : 'Inventory Recycle Bin',
+        'Back to $_section',
         () => _showProductBin(false),
-        'Restore a product to make its existing stock available again. Products are not permanently deleted here.',
+        'Restore records to their inventory views. Posted stock changes were not reversed.',
         ['Product', 'SKU', 'Barcode', 'Category', 'Deleted', 'Actions'],
         [
           for (final row in data.docs.take(100))
@@ -45,6 +47,24 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
                 _time(row.data()['deletedAt']),
                 TextButton(
                   onPressed: () => _setProductRecycled(row, recycled: false),
+                  child: const Text('Restore'),
+                ),
+              ],
+          for (final row in _recycled.values)
+            if (_matchesSearch([row.data()['label'], row.data()['group']]))
+              [
+                row.data()['label'] as String,
+                '',
+                '',
+                row.data()['group'] as String,
+                _time(row.data()['deletedAt']),
+                TextButton(
+                  onPressed: () => _recycleRecords([
+                    _target(
+                        row.data()['group'] as String,
+                        row.data()['recordId'] as String,
+                        row.data()['label'] as String),
+                  ], restore: true),
                   child: const Text('Restore'),
                 ),
               ],
@@ -70,7 +90,10 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
           _viewSearch(),
           Text(note),
           const SizedBox(height: 12),
-          _table(columns, _sortSupplyProductRows(columns, rows)),
+          _table(columns, _sortSupplyProductRows(columns, rows),
+              centeredWidths: title == 'Transfers'
+                  ? const [170, 145, 145, 84, 95, 160, 160]
+                  : null),
           if (truncated) const Text('Showing the first 100 records.'),
         ],
       );
@@ -104,7 +127,8 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
       {
         for (final row
             in products ? inventoryProductsByName(rows.docs) : rows.docs)
-          if (row.data()['active'] == true || row.id == include)
+          if ((products || !_isRecycled('Suppliers', row.id)) &&
+              (row.data()['active'] == true || row.id == include))
             row.id: products ? _supplyName(row) : row.data()['name'] as String,
       };
 
@@ -128,6 +152,7 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
                 TextButton(
                     onPressed: () => _editSupplier(row),
                     child: const Text('Edit')),
+                _target('Suppliers', row.id, row.data()['name'] as String),
               ],
         ],
         truncated: suppliers.size > 100,
@@ -218,6 +243,8 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
                 ])
               else
                 const SizedBox.shrink(),
+              _target('Purchase', row.id,
+                  '${products[row.data()['productId']] ?? 'Purchase'} · ${row.data()['reference']}'),
             ],
       ],
       truncated: data[1].size > 100,
@@ -377,6 +404,8 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
               _transferStatus[row.data()['status']] ?? '—',
               _time(row.data()['at']),
               _time(row.data()['receivedAt']),
+              _target('Transfers', row.id,
+                  '${products[row.data()['productId']] ?? 'Transfer'} · ${_supplyLocation(row.data()['from'])} → ${_supplyLocation(row.data()['to'])}'),
             ],
       ],
       truncated: data[1].size > 100,
@@ -387,6 +416,7 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
       Map<String, InventoryRow> products) {
     final rows = <List<Object>>[];
     for (final row in transfers.docs.take(100)) {
+      if (_isRecycled('Transfers', row.id)) continue;
       final data = row.data();
       final product = products[data['productId']];
       final name = product == null ? 'Unknown product' : _supplyName(product);
@@ -403,7 +433,8 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
           data['quantity'] as int,
           TextButton(
               onPressed: () => _finishOlderTransfer(row),
-              child: const Text('Finish older transfer'))
+              child: const Text('Finish older transfer')),
+          _target('Transfers', row.id, '$name · $from → $to'),
         ]);
       }
     }

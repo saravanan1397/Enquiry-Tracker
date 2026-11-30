@@ -417,6 +417,19 @@ service cloud.firestore {
       allow update: if isAdmin() && inventoryId(id) && inventoryReceiveTransfer(id,resource.data,request.resource.data);
     }
 
+    match /is_recycle/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['group','recordId','label','actor','deletedAt'])
+        && request.resource.data.group in ['Stock','Transfers','Locations','Suppliers','Purchase','History','Drafts','Reports']
+        && request.resource.data.recordId is string
+        && request.resource.data.recordId.matches('^[A-Za-z0-9_-]{1,200}$')
+        && id == request.resource.data.group + '_' + request.resource.data.recordId
+        && request.resource.data.label is string && request.resource.data.label.size() <= 400
+        && request.resource.data.actor == request.auth.uid
+        && request.resource.data.deletedAt == request.time;
+    }
+
     // Deny every collection not explicitly listed above.
     match /{document=**} {
       allow read, write: if false;

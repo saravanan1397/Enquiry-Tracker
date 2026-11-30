@@ -5,6 +5,8 @@ part 'inventory_supply_store.dart';
 
 typedef InventoryRow = QueryDocumentSnapshot<Map<String, dynamic>>;
 typedef InventoryRows = QuerySnapshot<Map<String, dynamic>>;
+typedef InventoryRecycleTarget = ({String group, String id, String label});
+String inventoryRecycleKey(String group, String id) => '${group}_$id';
 
 int compareInventoryLabels(String a, String b) =>
     a.trim().toLowerCase().compareTo(b.trim().toLowerCase());
@@ -163,6 +165,59 @@ class InventoryStore {
 
   Future<InventoryRows> deletedProducts() =>
       _products.orderBy('deletedAt', descending: true).limit(101).get(_server);
+
+  CollectionReference<Map<String, dynamic>> get _recycle =>
+      _db.collection('is_recycle');
+
+  Future<List<InventoryRow>> recycledRecords() => _reportRows(_recycle);
+
+  Future<void> setRecordsRecycled(List<InventoryRecycleTarget> targets,
+      {required bool recycled}) async {
+    if (targets.isEmpty) return;
+    if (targets.length > 450) {
+      throw const FormatException(
+          'Narrow the filters to 450 records or fewer.');
+    }
+    final actor = _uid;
+    final batch = _db.batch();
+    for (final target in targets) {
+      final doc = _recycle.doc(inventoryRecycleKey(target.group, target.id));
+      if (recycled) {
+        batch.set(doc, {
+          'group': target.group,
+          'recordId': target.id,
+          'label': target.label.length > 400
+              ? target.label.substring(0, 400)
+              : target.label,
+          'actor': actor,
+          'deletedAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        batch.delete(doc);
+      }
+    }
+    await batch.commit();
+  }
+
+  Future<void> recycleProducts(List<String> ids) async {
+    await _db.runTransaction((tx) async {
+      final actor = _uid;
+      final docs =
+          await Future.wait(ids.map((id) => tx.get(_products.doc(id))));
+      for (final doc in docs) {
+        final product = doc.data();
+        if (product == null || product['deletedAt'] != null) continue;
+        final stamp = FieldValue.serverTimestamp();
+        tx.update(doc.reference, {
+          'active': false,
+          'activeBeforeDelete': product['active'] == true,
+          'deletedAt': stamp,
+          'actor': actor,
+          'at': stamp,
+        });
+      }
+    });
+  }
 
   Future<void> setProductRecycled(String id, {required bool recycled}) async {
     final product = _products.doc(id);

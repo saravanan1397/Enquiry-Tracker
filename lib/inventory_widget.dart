@@ -57,10 +57,14 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
   List<InventoryLocation> _locations = mergeInventoryLocations(const []);
   Map<String, String> get _activeLocations => {
         for (final location in _locations)
-          if (location.active) location.id: location.name,
+          if (location.active && !_isRecycled('Locations', location.id))
+            location.id: location.name,
       };
   var _section = physicalStockSection;
   var _productBin = false;
+  var _recycled = <String, InventoryRow>{};
+  var _recycleLoadGeneration = 0;
+  var _visibleRecycleTargets = <InventoryRecycleTarget>[];
   String? _location;
   final _search = TextEditingController();
   var _dark = false;
@@ -111,10 +115,78 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
     }
   }
 
-  void _load() => _data = _loadView();
+  void _load() => _data = _loadWithRecycle();
+
+  Future<_InventoryViewData> _loadWithRecycle() async {
+    final generation = ++_recycleLoadGeneration;
+    final results = await Future.wait<Object>([
+      _loadView(),
+      _store.recycledRecords().catchError((Object error) {
+        if (error is FirebaseException && error.code == 'permission-denied') {
+          return const <InventoryRow>[];
+        }
+        throw error;
+      }),
+    ]);
+    if (mounted && generation == _recycleLoadGeneration) {
+      _recycled = {
+        for (final row in results[1] as List<InventoryRow>) row.id: row
+      };
+    }
+    return results[0] as _InventoryViewData;
+  }
+
+  bool _isRecycled(String group, String id) =>
+      _recycled.containsKey(inventoryRecycleKey(group, id));
+
+  InventoryRecycleTarget _target(String group, String id, String label) =>
+      (group: group, id: id, label: label);
+
+  Future<void> _recycleRecords(List<InventoryRecycleTarget> targets,
+      {bool restore = false}) async {
+    final items = {
+      for (final t in targets) inventoryRecycleKey(t.group, t.id): t
+    }.values.toList();
+    if (items.isEmpty) return;
+    final count = items.length;
+    final products = items.every((item) => item.group == 'Products');
+    if (count > 450) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Narrow the filters to 450 records or fewer.')));
+      return;
+    }
+    final saved = await _editor(
+      title: restore
+          ? 'Restore record?'
+          : 'Move $count record${count == 1 ? '' : 's'} to Recycle Bin?',
+      fields: (_) => [
+        Text(count == 1
+            ? items.single.label
+            : '$count matching records loaded in this view.'),
+        const SizedBox(height: 8),
+        Text(restore
+            ? 'This record will reappear in its original view.'
+            : products
+                ? 'These products will be hidden at every location and can be restored. Existing stock quantities will be kept.'
+                : 'These records will be hidden and can be restored. Posted stock quantities will not change.'),
+      ],
+      action: restore ? 'Restore record' : 'Move to Recycle Bin',
+      save: () => products
+          ? _store.recycleProducts(items.map((item) => item.id).toList())
+          : _store.setRecordsRecycled(items, recycled: !restore),
+    );
+    if (saved) {
+      if (!restore &&
+          items.any(
+              (item) => item.group == 'Locations' && item.id == _location)) {
+        _location = null;
+      }
+      _refresh();
+    }
+  }
 
   Future<_InventoryViewData> _loadView() async {
-    if (_section == 'Reports') {
+    if (_section == 'Reports' && !_productBin) {
       return (
         tables: const <InventoryRows>[],
         report: await _store.reportSource(location: _location)
@@ -239,17 +311,44 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
                       );
                     }
                     final (tables: data, :report) = snapshot.requireData;
-                    if (report != null) return _reportContent(report);
                     if (_productBin)
                       return _productBinContent(context, data.first);
-                    return switch (_section) {
-                      'Locations' => _locationsContent(context),
-                      'Suppliers' => _suppliersContent(context, data.first),
-                      inventoryPurchaseSection =>
-                        _purchasingContent(context, data),
-                      'Transfers' => _transfersContent(context, data),
-                      _ => _content(context, data),
-                    };
+                    final targets = _visibleRecycleTargets = [];
+                    final content = report != null
+                        ? _reportContent(report)
+                        : switch (_section) {
+                            'Locations' => _locationsContent(context),
+                            'Suppliers' =>
+                              _suppliersContent(context, data.first),
+                            inventoryPurchaseSection =>
+                              _purchasingContent(context, data),
+                            'Transfers' => _transfersContent(context, data),
+                            _ => _content(context, data),
+                          };
+                    return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Wrap(
+                              alignment: WrapAlignment.end,
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: targets.isEmpty
+                                      ? null
+                                      : () => _recycleRecords(targets),
+                                  icon: const Icon(Icons.delete_sweep_outlined),
+                                  label: const Text('Delete matching records'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () => _showProductBin(true),
+                                  icon: const Icon(Icons.delete_outline),
+                                  label: const Text('Recycle Bin'),
+                                ),
+                              ]),
+                          const SizedBox(height: 8),
+                          content,
+                        ]);
                   },
                 ),
               ],
@@ -277,8 +376,9 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
             'Actions'
           ], [
             for (final location in _locations)
-              if (_matchesSearch(
-                  [location.name, location.active ? 'Active' : 'Deleted']))
+              if (!_isRecycled('Locations', location.id) &&
+                  _matchesSearch(
+                      [location.name, location.active ? 'Active' : 'Deleted']))
                 [
                   location.name,
                   location.active ? 'Active' : 'Deleted',
@@ -286,10 +386,12 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
                     TextButton(
                         onPressed: () => _editLocation(location),
                         child: const Text('Edit')),
-                    TextButton(
-                        onPressed: () => _changeLocationStatus(location),
-                        child: Text(location.active ? 'Delete' : 'Restore')),
+                    if (!location.active)
+                      TextButton(
+                          onPressed: () => _changeLocationStatus(location),
+                          child: const Text('Restore')),
                   ]),
+                  _target('Locations', location.id, location.name),
                 ],
           ]),
         ],
@@ -413,14 +515,7 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
 
     final title = _section == 'Overview' ? 'Inventory Overview' : _section;
     final action = _section == 'Products'
-        ? Wrap(spacing: 8, runSpacing: 8, children: [
-            OutlinedButton.icon(
-              onPressed: () => _showProductBin(true),
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Recycle Bin'),
-            ),
-            FilledButton(onPressed: _product, child: const Text('Add Product')),
-          ])
+        ? FilledButton(onPressed: _product, child: const Text('Add Product'))
         : Wrap(spacing: 8, runSpacing: 8, children: [
             if (_section == physicalStockSection) ...[
               OutlinedButton(
@@ -482,6 +577,7 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
     final productRows = <List<Object>>[
       for (final row in inventoryProductsByName(products.docs.take(100)))
         if (!productInBin(row.id) &&
+            (_location == null || stock.containsKey(row.id)) &&
             _matchesSearch([
               productName(row.id),
               row.data()['sku'],
@@ -508,6 +604,7 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
                   onPressed: () => _setProductRecycled(row, recycled: true),
                 ),
               ]),
+            _target('Products', row.id, productName(row.id)),
           ],
     ];
     return Column(
@@ -581,6 +678,8 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
                     ])
                   else
                     const SizedBox.shrink(),
+                  _target('Stock', row.id,
+                      '${productName(row.data()['productId'] as String?)} · ${locationName(row.data()['location'])}'),
                 ],
           ], centeredWidths: const [
             190,
@@ -685,6 +784,8 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
                     ? '+${row.data()['delta']}'
                     : '${row.data()['delta']}',
                 '${row.data()['quantityAfter']}',
+                _target('History', row.id,
+                    '${productName(row.data()['productId'] as String?)} · ${inventoryMovementLabels[row.data()['type']] ?? 'Movement'} · ${_time(row.data()['at'])}'),
               ],
           ], centeredWidths: const [
             192,
@@ -714,6 +815,8 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
                 TextButton(
                     onPressed: () => _movement(products.docs, draft: row),
                     child: const Text('Resume')),
+                _target('Drafts', row.id,
+                    'Draft · ${productName(row.data()['productId'] as String?)}'),
               ],
           ], centeredWidths: const [
             190,
@@ -730,12 +833,15 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
   }
 
   Widget _reportContent(InventoryReportSource source) {
+    final targets = <InventoryRecycleTarget>[];
     final (:headings, :rows) = buildInventoryReport(
       source,
       locations: {
         for (final location in _locations) location.id: location.name
       },
       matches: _matchesSearch,
+      includeRow: (id) => !_isRecycled('Reports', id),
+      onRow: (id, name) => targets.add(_target('Reports', id, name)),
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _pageHeading(
@@ -760,7 +866,9 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
       const Text('Stock value uses the saved unit cost. A blank balance means '
           'no balance was recorded; a blank value means it could not be calculated.'),
       const SizedBox(height: 12),
-      _table(headings, rows),
+      _table(headings, [
+        for (final (index, row) in rows.indexed) [...row, targets[index]],
+      ]),
     ]);
   }
 
@@ -917,6 +1025,39 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
 
   Widget _table(List<String> headings, List<List<Object>> rows,
       {List<double>? centeredWidths}) {
+    final hasTargets =
+        rows.any((row) => row.lastOrNull is InventoryRecycleTarget);
+    if (hasTargets) {
+      final hasActions = headings.last == 'Actions';
+      if (!hasActions) {
+        headings = [...headings, 'Actions'];
+        if (centeredWidths != null) centeredWidths = [...centeredWidths, 74];
+      }
+      final activeRows = <List<Object>>[];
+      for (final row in rows) {
+        final target = row.last as InventoryRecycleTarget;
+        if (_isRecycled(target.group, target.id)) continue;
+        _visibleRecycleTargets.add(target);
+        final values = row.sublist(0, row.length - 1);
+        if (target.group != 'Products' || !hasActions) {
+          final actions = Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (hasActions) values.removeLast() as Widget,
+              IconButton(
+                tooltip: 'Delete ${target.label}',
+                icon: const Icon(Icons.delete_outline, size: 21),
+                onPressed: () => _recycleRecords([target]),
+              ),
+            ],
+          );
+          values.add(actions);
+        }
+        activeRows.add(values);
+      }
+      rows = activeRows;
+    }
     return LayoutBuilder(builder: (context, constraints) {
       final scheme = Theme.of(context).colorScheme;
       final fixedWidths = centeredWidths != null;
@@ -968,7 +1109,7 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
                       headingRowAlignment: MainAxisAlignment.center,
                       columnWidth: fixedWidths
                           ? FixedColumnWidth(
-                              centeredWidths[index] + extraPerColumn)
+                              centeredWidths![index] + extraPerColumn)
                           : null);
                 }).toList(),
                 rows: rows

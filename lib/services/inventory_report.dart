@@ -7,6 +7,8 @@ InventoryReport buildInventoryReport(
   InventoryReportSource source, {
   required Map<String, String> locations,
   required bool Function(Iterable<Object?>) matches,
+  bool Function(String id)? includeRow,
+  void Function(String id, String name)? onRow,
 }) {
   final products = {for (final row in source.products) row.id: row.data()};
   final balances = <_StockKey, int>{};
@@ -26,6 +28,7 @@ InventoryReport buildInventoryReport(
       values?['barcode'],
       locations[location] ?? location,
     ])) return null;
+    if (includeRow?.call('${location}_$product') == false) return null;
     return (product: product, location: location);
   }
 
@@ -79,6 +82,10 @@ InventoryReport buildInventoryReport(
       return compareInventoryLabels(locations[a.location] ?? a.location,
           locations[b.location] ?? b.location);
     });
+  for (final key in sortedKeys) {
+    onRow?.call('${key.location}_${key.product}',
+        '${inventoryProductName(products[key.product]?['name'])} · ${locations[key.location] ?? key.location}');
+  }
   return (
     headings: [
       'Product',
