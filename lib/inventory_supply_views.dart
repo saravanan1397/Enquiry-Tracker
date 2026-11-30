@@ -85,7 +85,8 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _pageHeading(
-              title, FilledButton(onPressed: onAction, child: Text(action))),
+              title, [FilledButton(onPressed: onAction, child: Text(action))],
+              showRecycleActions: !_productBin),
           const SizedBox(height: 14),
           _viewSearch(),
           Text(note),

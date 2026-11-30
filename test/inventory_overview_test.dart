@@ -894,6 +894,50 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('all desktop inventory page actions share a top-right row',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1920, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+        home: InventoryWidgetScreen(
+            store: _Store(withStock: true), adminDark: false)));
+    await tester.pumpAndSettle();
+    const actions = <String, List<String>>{
+      'Overview': ['Back up now', 'Restore from backup'],
+      'Products': ['Add Product'],
+      'Physical Stocks': ['Subtract Outgoing Stock', 'Record Movement'],
+      'Transfers': ['New Transfer'],
+      'Reports': ['Export CSV', 'Export Excel'],
+      'Locations': ['Add Location'],
+      'Suppliers': ['Add Supplier'],
+      'Purchase': ['New Purchase Order'],
+      'History': [],
+    };
+    for (final entry in actions.entries) {
+      await tester.tap(find.text(entry.key).first);
+      await tester.pumpAndSettle();
+      final title = find
+          .text(entry.key == 'Overview' ? 'Inventory Overview' : entry.key)
+          .last;
+      final baseline = tester.getCenter(title);
+      final labels = ['Delete matching records', 'Recycle Bin', ...entry.value];
+      var previous = baseline.dx;
+      for (final label in labels) {
+        final point = tester.getCenter(find.text(label));
+        expect(point.dy, closeTo(baseline.dy, 1),
+            reason: '${entry.key}: $label');
+        expect(point.dx, greaterThan(previous));
+        previous = point.dx;
+      }
+      final lastButton = find.ancestor(
+          of: find.text(labels.last),
+          matching:
+              find.byWidgetPredicate((widget) => widget is ButtonStyleButton));
+      expect(tester.getTopRight(lastButton.first).dx, closeTo(1898, 1));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('transfer row and filtered bulk actions recycle without posting',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(1440, 900));

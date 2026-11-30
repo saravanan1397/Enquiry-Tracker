@@ -313,8 +313,8 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
                     final (tables: data, :report) = snapshot.requireData;
                     if (_productBin)
                       return _productBinContent(context, data.first);
-                    final targets = _visibleRecycleTargets = [];
-                    final content = report != null
+                    _visibleRecycleTargets = [];
+                    return report != null
                         ? _reportContent(report)
                         : switch (_section) {
                             'Locations' => _locationsContent(context),
@@ -325,30 +325,6 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
                             'Transfers' => _transfersContent(context, data),
                             _ => _content(context, data),
                           };
-                    return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Wrap(
-                              alignment: WrapAlignment.end,
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                OutlinedButton.icon(
-                                  onPressed: targets.isEmpty
-                                      ? null
-                                      : () => _recycleRecords(targets),
-                                  icon: const Icon(Icons.delete_sweep_outlined),
-                                  label: const Text('Delete matching records'),
-                                ),
-                                OutlinedButton.icon(
-                                  onPressed: () => _showProductBin(true),
-                                  icon: const Icon(Icons.delete_outline),
-                                  label: const Text('Recycle Bin'),
-                                ),
-                              ]),
-                          const SizedBox(height: 8),
-                          content,
-                        ]);
                   },
                 ),
               ],
@@ -360,10 +336,12 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
         children: [
           _pageHeading(
             'Locations',
-            FilledButton.icon(
-                onPressed: _editLocation,
-                icon: const Icon(Icons.add),
-                label: const Text('Add Location')),
+            [
+              FilledButton.icon(
+                  onPressed: _editLocation,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add Location')),
+            ],
           ),
           const SizedBox(height: 12),
           _viewSearch(),
@@ -514,31 +492,31 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
     }
 
     final title = _section == 'Overview' ? 'Inventory Overview' : _section;
-    final action = _section == 'Products'
-        ? FilledButton(onPressed: _product, child: const Text('Add Product'))
-        : Wrap(spacing: 8, runSpacing: 8, children: [
-            if (_section == physicalStockSection) ...[
-              OutlinedButton(
-                onPressed: () => _movement(products.docs, stockType: 'sale'),
-                child: const Text('Subtract Outgoing Stock'),
-              ),
-              FilledButton(
-                onPressed: () => _movement(products.docs),
-                child: const Text('Record Movement'),
-              ),
-            ] else ...[
-              if (widget.adminDark != null && _section == 'Overview') ...[
-                OutlinedButton(
-                  onPressed: _showBackupDeviceOptions,
-                  child: const Text('Back up now'),
-                ),
-                OutlinedButton(
-                  onPressed: () => _launchTrustedAction('restore'),
-                  child: const Text('Restore from backup'),
-                ),
-              ],
-            ],
-          ]);
+    final actions = <Widget>[
+      if (_section == 'Products')
+        FilledButton(onPressed: _product, child: const Text('Add Product')),
+      if (_section == physicalStockSection) ...[
+        OutlinedButton(
+          onPressed: () => _movement(products.docs, stockType: 'sale'),
+          child: const Text('Subtract Outgoing Stock'),
+        ),
+        FilledButton(
+          onPressed: () => _movement(products.docs),
+          child: const Text('Record Movement'),
+        ),
+      ] else ...[
+        if (widget.adminDark != null && _section == 'Overview') ...[
+          OutlinedButton(
+            onPressed: _showBackupDeviceOptions,
+            child: const Text('Back up now'),
+          ),
+          OutlinedButton(
+            onPressed: () => _launchTrustedAction('restore'),
+            child: const Text('Restore from backup'),
+          ),
+        ],
+      ],
+    ];
     final visibleRows = rows.docs.take(100).toList();
     int compareStockRows(InventoryRow a, InventoryRow b) {
       final aId = a.data()['productId'] as String?;
@@ -610,7 +588,7 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _pageHeading(title, action),
+        _pageHeading(title, actions),
         const SizedBox(height: 14),
         if (_section != inventoryHistorySection) _viewSearch(),
         if (_section == physicalStockSection) ...[
@@ -844,19 +822,17 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
       onRow: (id, name) => targets.add(_target('Reports', id, name)),
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _pageHeading(
-          'Reports',
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            OutlinedButton(
-                onPressed:
-                    rows.isEmpty ? null : () => _exportReport(headings, rows),
-                child: const Text('Export CSV')),
-            FilledButton(
-                onPressed: rows.isEmpty
-                    ? null
-                    : () => _exportReport(headings, rows, excel: true),
-                child: const Text('Export Excel')),
-          ])),
+      _pageHeading('Reports', [
+        OutlinedButton(
+            onPressed:
+                rows.isEmpty ? null : () => _exportReport(headings, rows),
+            child: const Text('Export CSV')),
+        FilledButton(
+            onPressed: rows.isEmpty
+                ? null
+                : () => _exportReport(headings, rows, excel: true),
+            child: const Text('Export Excel')),
+      ]),
       const SizedBox(height: 14),
       _viewSearch(),
       const Text('Total Stock is the current balance for each product at each '
@@ -987,26 +963,70 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
         '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(dt))}';
   }
 
-  Widget _pageHeading(String title, Widget action) =>
-      LayoutBuilder(builder: (context, limits) {
-        final heading =
-            Text(title, style: Theme.of(context).textTheme.headlineSmall);
-        if (limits.maxWidth < 640) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 10,
-            children: [heading, action],
-          );
-        }
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget _pageHeading(String title, List<Widget> pageActions,
+      {bool showRecycleActions = true}) {
+    // Tables populate this list while the page is built. Read it at layout
+    // time so the bulk button reflects the rows actually shown.
+    final targets = _visibleRecycleTargets;
+    return LayoutBuilder(builder: (context, limits) {
+      final heading =
+          Text(title, style: Theme.of(context).textTheme.headlineSmall);
+      final buttons = <Widget>[
+        if (showRecycleActions) ...[
+          OutlinedButton.icon(
+            onPressed: targets.isEmpty ? null : () => _recycleRecords(targets),
+            icon: const Icon(Icons.delete_sweep_outlined),
+            label: const Text('Delete matching records'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => _showProductBin(true),
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('Recycle Bin'),
+          ),
+        ],
+        ...pageActions,
+      ];
+      if (limits.maxWidth < 800) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 10,
           children: [
-            Flexible(flex: 2, child: heading),
-            Flexible(flex: 3, child: action),
+            heading,
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: buttons,
+              ),
+            ),
           ],
         );
-      });
+      }
+      return Row(
+        spacing: 10,
+        children: [
+          heading,
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: buttons,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    });
+  }
 
   Widget _productsTable(List<List<Object>> rows, {bool showActions = true}) =>
       _table(
