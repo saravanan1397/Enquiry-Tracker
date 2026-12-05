@@ -267,6 +267,16 @@ class _Store implements InventoryStore {
 }
 
 void main() {
+  test('inventory quantities accept optional unit labels', () {
+    expect(parseInventoryQuantity('10 pieces'), 10);
+    expect(parseInventoryQuantity(' 20 cartons '), 20);
+    expect(parseInventoryQuantity('-3 pieces'), -3);
+    expect(parseInventoryQuantity('0'), 0);
+    expect(parseInventoryQuantity('  '), isNull);
+    for (final invalid in ['pieces', '12A', '1.5 cartons', '5 or 6', '0x10']) {
+      expect(() => parseInventoryQuantity(invalid), throwsFormatException);
+    }
+  });
   test('Total Stock reports the final balance once per product and branch', () {
     Map<String, dynamic> entry(String location, int quantity) =>
         {'productId': 'p1', 'location': location, 'quantity': quantity};
@@ -841,7 +851,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cookware Fixture').last);
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Quantity'), '4');
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Quantity'), '4 cartons');
     await tester.tap(find.text('Transfer Stock'));
     await tester.pumpAndSettle();
     expect(find.text('Confirm transfer'), findsOneWidget);
@@ -884,7 +895,7 @@ void main() {
     await tester.tap(find.text('SSH Warehouse').last);
     await tester.pumpAndSettle();
     await tester.enterText(
-        find.widgetWithText(TextField, 'New quantity in hand'), '7');
+        find.widgetWithText(TextField, 'New quantity in hand'), '7 pieces');
     await tester.tap(find.text('Save Stock'));
     await tester.pumpAndSettle();
     expect(store.posted?.productId, 'p1');

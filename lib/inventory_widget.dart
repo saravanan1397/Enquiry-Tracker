@@ -39,6 +39,20 @@ String inventorySaveError(Object error) {
   return 'Could not save the inventory change.';
 }
 
+int? parseInventoryQuantity(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty) return null;
+  final match =
+      RegExp(r'^([+-]?[0-9]+)(?:[ \t]+[A-Za-z]+(?:[ \t]+[A-Za-z]+)*)?$')
+          .firstMatch(value);
+  final quantity = match == null ? null : int.tryParse(match.group(1)!);
+  if (quantity == null) {
+    throw const FormatException(
+        'Enter a whole number, optionally followed by a unit, e.g. 10 pieces.');
+  }
+  return quantity;
+}
+
 class InventoryWidgetScreen extends StatefulWidget {
   const InventoryWidgetScreen({super.key, this.store, this.adminDark});
 
@@ -1305,7 +1319,7 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
                 ? 'Current stock here: ${stockByLocation[storageLocation]}'
                 : 'No stock is recorded at this location yet.'),
           ),
-        _input(quantity, 'Total quantity in hand (optional)', number: true),
+        _input(quantity, 'Total quantity in hand (optional)', withUnit: true),
         if (row != null)
           const Padding(
             padding: EdgeInsets.only(bottom: 12),
@@ -1342,7 +1356,7 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
             return;
           }
         }
-        final stockQuantity = _optionalInt(quantity.text);
+        final stockQuantity = parseInventoryQuantity(quantity.text);
         if ((row == null || stockQuantity != null || storageLocation != null) &&
             !_activeLocations.containsKey(storageLocation)) {
           throw const FormatException('Choose where the product is stored.');
@@ -1477,7 +1491,7 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
         type: type,
         productId: product,
         location: location,
-        quantity: _optionalInt(quantity.text),
+        quantity: parseInventoryQuantity(quantity.text),
         note: note.text);
     final movementId = _store.newMovementId();
     String? transferId;
@@ -1533,7 +1547,7 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
                     'sale' => 'Outgoing stock',
                     _ => 'Quantity',
                   },
-            number: true),
+            withUnit: true),
         if (stockType == null && type != 'transfer') _input(note, 'Note'),
       ],
       action: selectedProduct != null
@@ -1545,7 +1559,7 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
       actionLabel: () => type == 'transfer' ? 'Transfer Stock' : null,
       confirmBeforeSave: (dialog) async {
         if (type != 'transfer') return true;
-        final units = _optionalInt(quantity.text);
+        final units = parseInventoryQuantity(quantity.text);
         if (location == null ||
             destination == null ||
             product == null ||
@@ -1584,7 +1598,7 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
               from: location!,
               to: destination!,
               product: product!,
-              quantity: _optionalInt(quantity.text)!,
+              quantity: parseInventoryQuantity(quantity.text)!,
               draftId: draft?.id)
           : _store.post(input(), movementId: movementId, draftId: draft?.id),
       showDraft: () => type != 'transfer',
@@ -1604,16 +1618,23 @@ class _InventoryWidgetScreenState extends State<InventoryWidgetScreen> {
   }
 
   Widget _input(TextEditingController controller, String label,
-          {bool number = false}) =>
+          {bool number = false, bool withUnit = false}) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: TextField(
             controller: controller,
-            maxLength: number ? 9 : 160,
+            maxLength: number ? 9 : (withUnit ? 64 : 160),
             keyboardType: number
                 ? const TextInputType.numberWithOptions(signed: true)
                 : null,
-            decoration: InputDecoration(labelText: label, counterText: '')),
+            decoration: InputDecoration(
+              labelText: label,
+              counterText: '',
+              hintText: withUnit ? 'e.g. 10 pieces' : null,
+              helperText: withUnit
+                  ? 'Only the number is saved. No unit conversion.'
+                  : null,
+            )),
       );
 
   Widget _select(String label, String? selected, Map<String, String> options,

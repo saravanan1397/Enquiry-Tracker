@@ -300,7 +300,7 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
                               line.cost.text = inventoryRupees(
                                   byProduct[value]?['unitCost'] as int?);
                             })),
-                    _input(line.quantity, 'Quantity ordered', number: true),
+                    _input(line.quantity, 'Quantity ordered', withUnit: true),
                     _input(line.cost, 'Unit cost in rupees (optional)'),
                   ],
                 ),
@@ -324,7 +324,7 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
                 InventoryPurchaseLine(
                     line.id,
                     line.product,
-                    _optionalInt(line.quantity.text),
+                    parseInventoryQuantity(line.quantity.text),
                     inventoryCostPaise(line.cost.text))
             ],
             reference: reference.text));
@@ -346,13 +346,13 @@ extension _InventorySupplyViews on _InventoryWidgetScreenState {
               Text(
                   '$remaining units remain. Received units will be added to ${_supplyLocation(row.data()['location'])}.'),
               const SizedBox(height: 10),
-              _input(units, 'Quantity received', number: true),
+              _input(units, 'Quantity received', withUnit: true),
             ],
         action: 'Confirm Receipt',
         save: () => _store.receivePurchase(
             id: row.id,
             receiptId: movement,
-            quantity: _optionalInt(units.text)));
+            quantity: parseInventoryQuantity(units.text)));
     units.dispose();
     if (saved) _refresh();
   }
