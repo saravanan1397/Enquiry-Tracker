@@ -34,6 +34,11 @@ function deletionHandler(db, auth) {
       if ((!profile || profile.role !== 'promoter') && !jobDoc.data()) {
         throw new HttpsError('not-found', 'Promoter profile not found. No account was deleted.');
       }
+      const inRecycleBin = profile?.active === false &&
+        (profile.status === 'recycled' || profile.deletedAt != null);
+      if (!jobDoc.data() && !inRecycleBin) {
+        throw new HttpsError('failed-precondition', 'Move this promoter to the recycle bin before permanently deleting the account.');
+      }
       if (profile) tx.update(profileRef, { active: false, status: 'deleting' });
       tx.set(jobRef, { status: 'pending' });
       return {

@@ -23,15 +23,39 @@ service cloud.firestore {
 
     // Owners can view and manage every lead. Promoters can only create or
     // update leads that are tied to their Firebase Auth UID.
+    function promoterLeadFields(lead, leadId) {
+      return lead.keys().hasOnly([
+        'id', 'name', 'phone', 'shopName', 'promoterName', 'shopId', 'promoterId',
+        'createdAt', 'followUp1', 'followUp2', 'followUp3', 'followUp1At', 'followUp2At',
+        'followUp3At', 'followUp1EditedAt', 'followUp2EditedAt', 'followUp3EditedAt',
+        'additionalFollowUps', 'outcome', 'completedAt', 'isSynced', 'deletedAt',
+        'updatedAt', 'nextFollowUpAt'
+      ])
+        && lead.id == leadId
+        && lead.name is string && lead.name.size() <= 1000
+        && lead.phone is string && lead.phone.size() <= 128
+        && lead.shopName is string && lead.shopName.size() <= 1000
+        && lead.promoterName is string && lead.promoterName.size() <= 1000
+        && lead.createdAt is timestamp
+        && lead.updatedAt == request.time
+        && lead.get('additionalFollowUps', []) is list
+        && lead.get('outcome', 'active') in ['active', 'purchased', 'closedWithoutPurchase']
+        && (lead.get('followUp1', null) == null || lead.followUp1 is string)
+        && (lead.get('followUp2', null) == null || lead.followUp2 is string)
+        && (lead.get('followUp3', null) == null || lead.followUp3 is string);
+    }
+
     match /leads/{leadId} {
       allow read: if isAdmin()
         || (isPromoter() && resource.data.promoterId == request.auth.uid);
       allow create: if isAdmin()
         || (isPromoter()
+          && promoterLeadFields(request.resource.data, leadId)
           && request.resource.data.promoterId == request.auth.uid
           && request.resource.data.shopId == get(/databases/$(database)/documents/promoters/$(request.auth.uid)).data.shopId);
       allow update: if isAdmin()
         || (isPromoter()
+          && promoterLeadFields(request.resource.data, leadId)
           && resource.data.promoterId == request.auth.uid
           && request.resource.data.promoterId == request.auth.uid
           && request.resource.data.shopId == get(/databases/$(database)/documents/promoters/$(request.auth.uid)).data.shopId);
@@ -74,6 +98,11 @@ service cloud.firestore {
             'followUpNumber', 'changedAt', 'beforeComment', 'afterComment'
           ])
           && request.resource.data.followUpNumber is int
+          && request.resource.data.followUpNumber > 0
+          && request.resource.data.recordId is string
+          && request.resource.data.recordId.size() <= 1500
+          && request.resource.data.customerName is string
+          && request.resource.data.customerName.size() <= 1000
           && request.resource.data.changedAt is timestamp
           && request.resource.data.beforeComment is string
           && request.resource.data.afterComment is string);
@@ -89,8 +118,19 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.auth.uid == promoterId
         && !exists(/databases/$(database)/documents/promoterDeletions/$(promoterId))
+        && request.resource.data.keys().hasOnly([
+          'name', 'mobile', 'shopName', 'shopId', 'role', 'active', 'status',
+          'emailVerificationOptional', 'createdAt'
+        ])
         && request.resource.data.name is string
         && request.resource.data.name.trim().size() > 0
+        && request.resource.data.name.size() <= 1000
+        && request.resource.data.mobile is string
+        && request.resource.data.mobile.matches('^[0-9]{10}$')
+        && request.resource.data.get('shopName', '') is string
+        && request.resource.data.get('shopId', '') is string
+        && request.resource.data.get('emailVerificationOptional', false) is bool
+        && request.resource.data.get('createdAt', request.time) == request.time
         && request.resource.data.role == 'promoter'
         && request.resource.data.active == false
         && request.resource.data.status == 'pending';

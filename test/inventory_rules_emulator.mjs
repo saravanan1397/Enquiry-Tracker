@@ -49,12 +49,23 @@ uid=account.localId; token=account.idToken;
 const other=await request(auth,{method:'POST',body:{email:'staff@example.test',password:'test-password',returnSecureToken:true}});
 await commit([write('users/'+uid,{active:true,role:'admin'})],'owner');
 const staff = other.localId;
-const staffLead = write('leads/transport-policy-staff', {promoterId:staff,shopId:source,name:'Synthetic enquiry'});
+const leadFields = {id:'transport-policy-staff',promoterId:staff,shopId:source,
+  name:'Synthetic enquiry',phone:'9000000000',shopName:'Fixture shop',
+  promoterName:'Fixture staff',createdAt:stamp,updatedAt:stamp,outcome:'active'};
+const staffLead = write('leads/transport-policy-staff', leadFields);
 const unrelatedLead = write('leads/transport-policy-owner', {promoterId:uid,shopId:source,name:'Other synthetic enquiry'});
 await commit([write('promoters/'+staff,{active:true,role:'promoter',shopId:source}),unrelatedLead],'owner');
 await request(db+'/leads/transport-policy-owner',{},403);
 await request(db+'/leads/transport-policy-owner',{credential:other.idToken},403);
 await commit([staffLead],other.idToken);
+await commit([write('leads/transport-policy-staff',
+  {...leadFields,id:'different-lead'})],other.idToken,403);
+await commit([write('leads/transport-policy-staff',
+  {...leadFields,name:123})],other.idToken,403);
+await commit([write('leads/transport-policy-staff',
+  {...leadFields,unexpected:'fixture'})],other.idToken,403);
+await commit([write('leads/transport-policy-staff',
+  {...leadFields,outcome:'purchased',followUp1:'Fixture note'})],other.idToken);
 await request(db+'/leads/transport-policy-staff',{credential:other.idToken});
 await request(db+'/leads/transport-policy-staff',{credential:token});
 await commit([write('promoters/'+staff,{status:'deleting'},{update:true})],'owner');

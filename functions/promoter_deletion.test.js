@@ -5,7 +5,7 @@ const { deletionHandler } = require('./promoter_deletion');
 function setup() {
   const data = new Map([
     ['users/owner', { role: 'admin', active: true }],
-    ['promoters/p1', { role: 'promoter', active: true, status: 'approved', mobile: '9000000001' }],
+    ['promoters/p1', { role: 'promoter', active: false, status: 'recycled', mobile: '9000000001' }],
     ['promoters/p2', { role: 'promoter', active: true }],
     ['promoterMobiles/9000000001', { uid: 'p1' }],
     ['promoterMobiles/9000000002', { uid: 'p2' }],
@@ -62,7 +62,16 @@ test('rejects unauthenticated callers and promoters without deleting anything', 
   const f = setup();
   await assert.rejects(f.invoke({ data: f.request.data }), { code: 'unauthenticated' });
   await assert.rejects(f.invoke({ ...f.request, auth: { uid: 'p2' } }), { code: 'permission-denied' });
-  assert.equal(f.deleted.length, 0); assert.equal(f.data.get('promoters/p1').active, true);
+  assert.equal(f.deleted.length, 0); assert.equal(f.data.get('promoters/p1').status, 'recycled');
+});
+test('refuses permanent deletion until the promoter is inactive and recycled', async () => {
+  const f = setup();
+  for (const profile of [{ active: true, status: 'approved' }, { active: true, status: 'recycled' }, { active: false, status: 'pending' }]) {
+    f.data.set('promoters/p1', { role: 'promoter', ...profile });
+    await assert.rejects(f.invoke(f.request), { code: 'failed-precondition' });
+  }
+  assert.deepEqual(f.deleted, []);
+  assert.equal(f.data.has('promoterDeletions/p1'), false);
 });
 test('requires exact confirmation and a valid UID', async () => {
   const f = setup();

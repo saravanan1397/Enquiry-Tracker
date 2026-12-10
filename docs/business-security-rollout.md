@@ -25,6 +25,21 @@ files. The measured control is that a signed-out or unauthorized caller cannot
 read protected data, regardless of client type. An authorized person or tool
 can still copy what that session is allowed to read.
 
+## Promoter compatibility checks
+
+The current app's registration and enquiry sync should work unchanged. The
+rules check the fields and types sent by the current app. Unsupported clients
+or old queued records with missing fields or invalid types may be rejected.
+Check a real registration and a device with queued edits before deploying
+the rules. The permanent-deletion function checks that a promoter has been
+moved to the recycle bin and is inactive, matching the admin UI. It still
+allows cleanup retries for jobs it already started.
+
+Permanent enquiry deletion also needs a staged sync change: a tombstone must
+be checked on the server before recreating a record. Adding that check to
+the rules would affect older clients that batch offline writes. Ship and
+verify a compatible sync update before enabling that rule.
+
 The app's Android lead cache is encrypted. Firestore browser disk persistence
 is disabled for new sessions; this does not erase prior browser storage or
 remove the app's separate lead cache. Check for unsynced entries before clearing

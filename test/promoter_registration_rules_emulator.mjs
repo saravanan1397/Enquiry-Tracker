@@ -42,6 +42,14 @@ const commit = (writes, token, expected) =>
 for (const name of [undefined, {integerValue: '42'}, string(''), string('   '), string('\t\n ')]) {
   await commit([{update: record({...state, ...(name ? {name} : {})})}], promoter.idToken, 403);
 }
+for (const fields of [
+  {mobile: string('not-a-phone')},
+  {mobile: string(mobile), extra: string('not a supported field')},
+  {mobile: string(mobile), shopName: {integerValue:'42'}},
+  {mobile: string(mobile), emailVerificationOptional: string('true')},
+]) {
+  await commit([{update: record({...state, name:string('Fixture promoter'), ...fields})}], promoter.idToken,403);
+}
 await commit([
   {update: record({...state, name: string('புதிய Promoter'), mobile: string(mobile),
     emailVerificationOptional: {booleanValue: true}})},
