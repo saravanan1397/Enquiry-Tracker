@@ -41,7 +41,7 @@ async function ensureReminderDueFields() {
   reminderFieldsReady = true;
 }
 
-exports.registerReminderDevice = onCall({ region: 'asia-south1' }, async request => {
+exports.registerReminderDevice = onCall({ region: 'asia-south1', maxInstances: 3 }, async request => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   const uid = request.auth.uid;
   const token = request.data?.token;

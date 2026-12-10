@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'firebase_options.dart';
@@ -12,11 +14,34 @@ import 'services/device_performance_profile.dart';
 import 'services/sync_service.dart';
 import 'theme/app_theme.dart';
 
+Future<void> _initializeAppCheck() async {
+  const webSiteKey = String.fromEnvironment('APP_CHECK_WEB_SITE_KEY');
+  const androidEnabled =
+      bool.fromEnvironment('APP_CHECK_ANDROID_ENABLED', defaultValue: false);
+
+  try {
+    if (kIsWeb && webSiteKey.isNotEmpty) {
+      await FirebaseAppCheck.instance.activate(
+        providerWeb: ReCaptchaV3Provider(webSiteKey),
+      );
+    } else if (!kIsWeb &&
+        androidEnabled &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      await FirebaseAppCheck.instance.activate(
+        providerAndroid: const AndroidPlayIntegrityProvider(),
+      );
+    }
+  } catch (_) {
+    debugPrint('App attestation initialization failed.');
+  }
+}
+
 Future<void> _initializeFirebase(DevicePerformanceProfile profile) async {
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+    await _initializeAppCheck();
     FirebaseFirestore.instance.settings = Settings(
       persistenceEnabled: !kIsWeb,
       cacheSizeBytes: profile.firestoreCacheSizeBytes,

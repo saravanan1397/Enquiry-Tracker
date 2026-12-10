@@ -16,6 +16,7 @@ exports.sendCustomerExport = onCall(
     region: "asia-south1",
     timeoutSeconds: 60,
     memory: "256MiB",
+    maxInstances: 3,
     secrets: [resendApiKey, exportFromEmail],
   },
   async (request) => {
