@@ -15,6 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'models/customer_lead.dart';
 import 'inventory_widget.dart';
+import 'live_sessions_screen.dart';
 import 'owner_home.dart';
 import 'email_recovery_ui.dart';
 import 'promoter_deletion_dialog.dart';
@@ -29,6 +30,7 @@ import 'services/email_recovery_service.dart';
 import 'services/leadloop_auth_service.dart';
 import 'services/lead_export_service.dart';
 import 'services/lead_search_service.dart';
+import 'services/live_session_service.dart';
 import 'services/local_lead_store.dart';
 import 'services/device_performance_profile.dart';
 import 'services/mobile_number_validator.dart';
@@ -949,6 +951,9 @@ class _LeadloopShellState extends State<LeadloopShell> {
   bool _ownerFollowupOpen = false;
   bool _ownerSalesOpen = false;
   bool _ownerInventoryOpen = false;
+  bool _ownerLiveSessionsOpen = false;
+  bool _canViewLiveSessions = false;
+  late final LiveSessionReporter _sessionReporter;
   bool _ownerViewTouched = false;
   final WorkspaceStateStore _workspaceState = const WorkspaceStateStore();
   final ValueNotifier<int> _leadRevision = ValueNotifier(0);
@@ -956,7 +961,8 @@ class _LeadloopShellState extends State<LeadloopShell> {
       ValueNotifier(null);
 
   bool get _ownerModuleOpen =>
-      _ownerFollowupOpen || _ownerSalesOpen || _ownerInventoryOpen;
+      _ownerFollowupOpen || _ownerSalesOpen || _ownerInventoryOpen ||
+      _ownerLiveSessionsOpen;
 
   void _ownerBack() => _openOwnerView(OwnerWorkspaceView.dashboard);
 
@@ -966,12 +972,16 @@ class _LeadloopShellState extends State<LeadloopShell> {
         view == OwnerWorkspaceView.promoters;
     _ownerSalesOpen = view == OwnerWorkspaceView.sales;
     _ownerInventoryOpen = kIsWeb && view == OwnerWorkspaceView.inventory;
+    _ownerLiveSessionsOpen = _canViewLiveSessions &&
+        view == OwnerWorkspaceView.liveSessions;
   }
 
   void _openOwnerView(OwnerWorkspaceView view) {
     _ownerViewTouched = true;
     setState(() => _applyOwnerView(view));
-    unawaited(_workspaceState.writeOwnerView(view));
+    if (view != OwnerWorkspaceView.liveSessions) {
+      unawaited(_workspaceState.writeOwnerView(view));
+    }
     if (view != OwnerWorkspaceView.sales) {
       unawaited(_workspaceState.writeSalesRecycleBin(false));
     }
@@ -995,6 +1005,25 @@ class _LeadloopShellState extends State<LeadloopShell> {
     _leadRevision.value++;
   }
 
+  Future<void> _checkLiveSessionsAccess() async {
+    if (widget.role != LeadloopRole.admin || Firebase.apps.isEmpty) return;
+    try {
+      final policy = await FirebaseFirestore.instance
+          .doc('securityConfig/liveSessions')
+          .get(const GetOptions(source: Source.server));
+      if (!mounted) return;
+      setState(() => _canViewLiveSessions =
+          policy.data()?['ownerUid'] == widget.session.uid);
+    } catch (_) {
+      // Optional viewer: a missing grant or offline network leaves it hidden.
+    }
+  }
+
+  void _logoutWithPresence() {
+    _sessionReporter.stop();
+    widget.onLogout();
+  }
+
   late final SyncService _syncService;
   late final FirebaseLeadBackend _firebaseBackend;
   late final FirebaseSalesBackend _salesBackend;
@@ -1011,6 +1040,9 @@ class _LeadloopShellState extends State<LeadloopShell> {
     _salesBackend = FirebaseSalesBackend();
     _syncService = SyncService();
     _syncService.start(syncPending: _syncNow);
+    _sessionReporter = LiveSessionReporter(widget.session.uid, widget.session.role);
+    _sessionReporter.start();
+    unawaited(_checkLiveSessionsAccess());
     unawaited(_restoreOwnerView());
     NotificationService.instance.start(widget.session.uid);
     if (NotificationService.instance.supported) {
@@ -1124,7 +1156,7 @@ class _LeadloopShellState extends State<LeadloopShell> {
         widget.onToggleTheme();
         return;
       case _OwnerHeaderAction.logout:
-        widget.onLogout();
+        _logoutWithPresence();
         return;
     }
   }
@@ -1295,6 +1327,7 @@ class _LeadloopShellState extends State<LeadloopShell> {
     _deadlineRefresh?.cancel();
     _messages?.cancel();
     NotificationService.instance.stop();
+    _sessionReporter.stop();
     _syncService.dispose();
     _leadRevision.dispose();
     _promoterProfiles.dispose();
@@ -1306,7 +1339,9 @@ class _LeadloopShellState extends State<LeadloopShell> {
     final isAdmin = widget.role == LeadloopRole.admin;
     final compactHeader = MediaQuery.sizeOf(context).width < 720;
     final Widget workspaceBody;
-    if (isAdmin && _ownerInventoryOpen) {
+    if (isAdmin && _ownerLiveSessionsOpen) {
+      workspaceBody = const LiveSessionsScreen();
+    } else if (isAdmin && _ownerInventoryOpen) {
       workspaceBody = InventoryWidgetScreen(adminDark: widget.isDarkMode);
     } else if (isAdmin && _ownerSalesOpen) {
       workspaceBody = SalesTrackerScreen(
@@ -1327,6 +1362,9 @@ class _LeadloopShellState extends State<LeadloopShell> {
                   : null,
               onInventory: kIsWeb
                   ? () => _openOwnerView(OwnerWorkspaceView.inventory)
+                  : null,
+              onLiveSessions: _canViewLiveSessions
+                  ? () => _openOwnerView(OwnerWorkspaceView.liveSessions)
                   : null,
             );
           }
@@ -1357,6 +1395,8 @@ class _LeadloopShellState extends State<LeadloopShell> {
     }
     final workspaceKey = !isAdmin
         ? 'promoter'
+        : _ownerLiveSessionsOpen
+            ? 'live-sessions'
         : _ownerInventoryOpen
             ? 'inventory'
             : _ownerSalesOpen
@@ -1505,7 +1545,7 @@ class _LeadloopShellState extends State<LeadloopShell> {
                         : Icons.dark_mode_outlined)),
                 IconButton(
                     tooltip: isAdmin ? 'Logout' : 'Lock app',
-                    onPressed: widget.onLogout,
+                    onPressed: _logoutWithPresence,
                     icon: Icon(isAdmin ? Icons.logout : Icons.lock_outline)),
               ],
             ]),

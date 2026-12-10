@@ -12,12 +12,14 @@ class OwnerHome extends StatelessWidget {
     required this.onFollowup,
     required this.onSales,
     this.onInventory,
+    this.onLiveSessions,
   });
 
   final List<CustomerLead> leads;
   final VoidCallback onFollowup;
   final VoidCallback? onSales;
   final VoidCallback? onInventory;
+  final VoidCallback? onLiveSessions;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -27,6 +29,16 @@ class OwnerHome extends StatelessWidget {
             vertical: viewport.maxWidth < 600 ? 12 : 20,
           ),
           children: [
+            if (onLiveSessions != null) ...[
+              Center(
+                child: OutlinedButton.icon(
+                  onPressed: onLiveSessions,
+                  icon: const Icon(Icons.devices_outlined),
+                  label: const Text('Live Sessions'),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1280),
