@@ -11,7 +11,7 @@ sync, but avoid displaying or logging them.
 
 | Area | Protection in source | Production check |
 | --- | --- | --- |
-| Dashboard, enquiries, follow-ups and recycle bins | Firestore denies unknown collections. Staff access to enquiries is scoped to their own records, and customer reports redact names, contact numbers and free text. Shared deletion notices carry only an ID and timestamp. | Compare deployed rules, confirm no legacy deletion events contain other fields, and test each staff role. |
+| Dashboard, enquiries, follow-ups and recycle bins | Firestore denies unknown collections. Staff access to enquiries is scoped to their own records. Customer Excel exports contain full details. Shared deletion notices carry only an ID and timestamp. | Compare deployed rules, confirm no legacy deletion events contain other fields, and test each staff role. |
 | Sales and backup status | Admin access only; client may queue a validated request but cannot mark it successful. Sales backup archives are encrypted. | Confirm the release destination is private and that backup and deletion identities are separate and least-privilege. |
 | Inventory | In-app stock, suppliers, orders and transfers use Firestore authorization and stock movement validation. | Verify deployed rules. The separate Inventory-System service needs its own deployment, IAM and backup review; it is not covered by the app rules. |
 | Promoters and reminders | Protected lifecycle changes; notification payloads and routine failure logs omit names and account identifiers. | Verify active accounts, pending requests, and device registrations. |
@@ -31,7 +31,9 @@ remove the app's separate lead cache. Check for unsynced entries before clearing
 old site data. Firebase service encryption at rest and TLS do not constitute
 end-to-end field encryption. Migrating customer fields to application-managed
 encryption requires a key/recovery design and a staged data and search migration.
-The redacted Excel report is not an encrypted or restorable backup.
+The Excel report contains customer data and is not an encrypted or restorable
+backup. Keep it in approved storage and use customer contacts for marketing only
+where appropriate permission has been recorded.
 
 ## Owner access cutover — do not deploy unseeded restrictions
 
