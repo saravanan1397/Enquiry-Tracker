@@ -3,6 +3,9 @@ package com.example.leadloop
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -14,6 +17,16 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val exportChannel = "enquiry_tracker/export_email"
     private val deviceProfileChannel = "enquiry_tracker/device_profile"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        } else {
+            // Older Android versions have no separate switch for task previews.
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        super.onCreate(savedInstanceState)
+    }
 
     @Suppress("DEPRECATION")
     override fun getFlutterShellArgs(): FlutterShellArgs {

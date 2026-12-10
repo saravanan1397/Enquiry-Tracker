@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'email_recovery_service.dart';
@@ -72,6 +73,7 @@ class LeadloopAuthService {
       throw const LeadloopAuthException(
           'Enter a valid optional recovery email address.');
     }
+    if (kIsWeb) await _auth.setPersistence(Persistence.LOCAL);
     final credential = await _auth.createUserWithEmailAndPassword(
       email: normalizedEmail.isEmpty
           ? _authEmail(normalizedMobile)
@@ -145,6 +147,7 @@ class LeadloopAuthService {
         ? suppliedEmail.toLowerCase()
         : await _deviceEmails.read(_project, normalizedMobile) ??
             _authEmail(normalizedMobile);
+    if (kIsWeb) await _auth.setPersistence(Persistence.LOCAL);
     final credential = await _auth.signInWithEmailAndPassword(
       email: loginEmail,
       password: pin,
@@ -223,25 +226,36 @@ class LeadloopAuthService {
     required String email,
     required String password,
   }) async {
+    if (kIsWeb) await _auth.setPersistence(Persistence.NONE);
     final credential = await _auth.signInWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
     final user = credential.user!;
-    final snapshot = await _firestore.collection('users').doc(user.uid).get();
-    final data = snapshot.data();
-    if (data == null || data['role'] != 'admin' || data['active'] != true) {
-      await _auth.signOut();
-      throw const LeadloopAuthException(
-          'This account is not an active admin account.');
+    try {
+      final snapshot = await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .get(const GetOptions(source: Source.server));
+      final data = snapshot.data();
+      if (data == null || data['role'] != 'admin' || data['active'] != true) {
+        throw const LeadloopAuthException(
+            'This account is not an active admin account.');
+      }
+      // Never restore a privileged workspace from device storage.
+      await Future.wait([
+        _storage.delete(key: _sessionKey),
+        _storage.delete(key: _activityKey),
+      ]);
+      return LeadloopAuthSession(
+        uid: user.uid,
+        role: 'admin',
+        displayName: data['name'] as String? ?? user.displayName ?? 'Admin',
+      );
+    } catch (_) {
+      await clearBlockedSession();
+      rethrow;
     }
-    final session = LeadloopAuthSession(
-      uid: user.uid,
-      role: 'admin',
-      displayName: data['name'] as String? ?? user.displayName ?? 'Admin',
-    );
-    await _rememberSession(session);
-    return session;
   }
 
   Future<LeadloopAuthSession?> restoreSession() async {
@@ -252,10 +266,24 @@ class LeadloopAuthService {
       _storage.read(key: _activityKey),
     ]);
     final encoded = storedValues[0];
-    if (encoded == null) return null;
-    final map = jsonDecode(encoded) as Map<String, dynamic>;
+    if (encoded == null) {
+      await clearBlockedSession();
+      return null;
+    }
+    final Object? map;
+    try {
+      map = jsonDecode(encoded);
+    } on FormatException {
+      await clearBlockedSession();
+      return null;
+    }
     final user = _auth.currentUser!;
-    if (map['uid'] != user.uid) return null;
+    if (map is! Map<String, dynamic> ||
+        map['uid'] != user.uid ||
+        map['role'] != 'promoter') {
+      await clearBlockedSession();
+      return null;
+    }
 
     final lastActivityValue = storedValues[1];
     final lastActivity =

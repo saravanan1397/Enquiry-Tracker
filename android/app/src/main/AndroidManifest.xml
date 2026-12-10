@@ -4,6 +4,7 @@
     <application
         android:allowBackup="false"
         android:fullBackupContent="false"
+        android:usesCleartextTraffic="false"
         android:label="Enquiry Tracker"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher_glass">

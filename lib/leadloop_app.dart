@@ -5,6 +5,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
+import 'package:flutter/gestures.dart'
+    show GestureBinding, PointerDownEvent, PointerEvent, PointerSignalEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -17,6 +19,7 @@ import 'owner_home.dart';
 import 'email_recovery_ui.dart';
 import 'promoter_deletion_dialog.dart';
 import 'sales_tracker_screen.dart';
+import 'services/admin_idle_policy.dart';
 import 'services/export_email_service.dart';
 import 'services/export_file_downloader.dart';
 import 'services/firebase_lead_backend.dart';
@@ -200,10 +203,39 @@ class _LeadloopAccessGateState extends State<LeadloopAccessGate>
   String _selectedBranch = _branches.first;
   LeadloopAuthSession? _session;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _profileWatch;
+  Timer? _adminIdleTimer;
+  DateTime? _adminLastActivity;
 
-  void _watchPromoter(LeadloopAuthSession? session) {
+  void _watchSession(LeadloopAuthSession? session) {
     _profileWatch?.cancel();
     _profileWatch = null;
+    _stopAdminIdleGuard();
+    if (session?.role == 'admin') {
+      final uid = session!.uid;
+      _adminLastActivity = DateTime.now();
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_onAdminPointer);
+      HardwareKeyboard.instance.addHandler(_onAdminKey);
+      _checkAdminIdle();
+      _profileWatch = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .snapshots()
+          .listen((snapshot) {
+        if (_session?.uid != uid || snapshot.metadata.isFromCache) return;
+        if (snapshot.data()?['active'] != true ||
+            snapshot.data()?['role'] != 'admin') {
+          unawaited(_lockAdmin('Admin access is no longer active.'));
+        }
+      }, onError: (Object error) {
+        if (_session?.uid == uid &&
+            error is FirebaseException &&
+            (error.code == 'permission-denied' ||
+                error.code == 'unauthenticated')) {
+          unawaited(_lockAdmin('Admin access is no longer active.'));
+        }
+      });
+      return;
+    }
     if (session == null || session.role != 'promoter') return;
     _profileWatch = FirebaseFirestore.instance
         .collection('promoters')
@@ -223,6 +255,69 @@ class _LeadloopAccessGateState extends State<LeadloopAccessGate>
         _blockPromoter();
       }
     });
+  }
+
+  void _stopAdminIdleGuard() {
+    _adminIdleTimer?.cancel();
+    _adminIdleTimer = null;
+    if (_adminLastActivity == null) return;
+    _adminLastActivity = null;
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onAdminPointer);
+    HardwareKeyboard.instance.removeHandler(_onAdminKey);
+  }
+
+  void _checkAdminIdle({bool recordActivity = false}) {
+    final last = _adminLastActivity;
+    if (last == null || _session?.role != 'admin') return;
+    final now = DateTime.now();
+    final remaining = adminIdleRemaining(last, now);
+    if (remaining == Duration.zero) {
+      unawaited(_lockAdmin('Signed out for security. Please sign in again.'));
+      return;
+    }
+    if (recordActivity) {
+      // Keep the scheduled check. It will calculate the remaining time
+      // from the newest activity rather than restarting on every event.
+      _adminLastActivity = now;
+      return;
+    }
+    _adminIdleTimer?.cancel();
+    _adminIdleTimer = Timer(remaining, () => _checkAdminIdle());
+  }
+
+  void _onAdminPointer(PointerEvent event) {
+    if (event is PointerDownEvent || event is PointerSignalEvent) {
+      _checkAdminIdle(recordActivity: true);
+    }
+  }
+
+  bool _onAdminKey(KeyEvent _) {
+    _checkAdminIdle(recordActivity: true);
+    return false;
+  }
+
+  Future<void> _lockAdmin(String? message) async {
+    if (!mounted || _session?.role != 'admin') return;
+    _watchSession(null);
+    setState(() {
+      _session = null;
+      _ownerMode = true;
+      _busy = true;
+      _passwordController.clear();
+      _error = message;
+    });
+    // Close open admin dialogs so their contents cannot remain on screen.
+    Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
+    try {
+      try {
+        await _auth.signOut();
+      } catch (_) {
+        await _auth.clearBlockedSession();
+      }
+      await const WorkspaceStateStore().resetAdminWorkspace();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _blockPromoter() async {
@@ -263,12 +358,12 @@ class _LeadloopAccessGateState extends State<LeadloopAccessGate>
         _session = session;
         _restoring = false;
       });
-      _watchPromoter(session);
-    } catch (error) {
+      _watchSession(session);
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _restoring = false;
-        _error = 'Could not restore the saved session: $error';
+        _error = 'Could not restore the saved session. Please sign in again.';
       });
     }
   }
@@ -276,7 +371,11 @@ class _LeadloopAccessGateState extends State<LeadloopAccessGate>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _session != null) {
-      _auth.touchActivity();
+      if (_session?.role == 'admin') {
+        _checkAdminIdle();
+      } else {
+        unawaited(_auth.touchActivity().catchError((_) {}));
+      }
     }
   }
 
@@ -284,6 +383,7 @@ class _LeadloopAccessGateState extends State<LeadloopAccessGate>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _profileWatch?.cancel();
+    _stopAdminIdleGuard();
     _nameController.dispose();
     _mobileController.dispose();
     _pinController.dispose();
@@ -312,14 +412,17 @@ class _LeadloopAccessGateState extends State<LeadloopAccessGate>
               email: _enterEmailOnce ? _recoveryEmailController.text : null,
             );
       if (!mounted) return;
+      if (session.role == 'admin') _passwordController.clear();
       setState(() => _session = session);
-      _watchPromoter(session);
+      _watchSession(session);
     } on FirebaseAuthException catch (error) {
       if (mounted) setState(() => _error = _friendlyAuthError(error));
     } on LeadloopAuthException catch (error) {
       if (mounted) setState(() => _error = error.message);
-    } catch (error) {
-      if (mounted) setState(() => _error = 'Authentication failed: $error');
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Authentication failed. Please try again.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -391,7 +494,7 @@ class _LeadloopAccessGateState extends State<LeadloopAccessGate>
           'Too many sign-in attempts. Wait a moment and try again.',
         'network-request-failed' =>
           'Internet is required to sign in to the admin account.',
-        _ => error.message ?? 'Admin authentication failed.',
+        _ => 'Admin authentication failed. Please try again.',
       };
     }
     return switch (error.code) {
@@ -409,7 +512,10 @@ class _LeadloopAccessGateState extends State<LeadloopAccessGate>
   }
 
   Future<void> _logout() async {
-    final wasAdmin = _session?.role == 'admin';
+    if (_session?.role == 'admin') {
+      await _lockAdmin(null);
+      return;
+    }
     try {
       await _authService?.signOut();
     } catch (_) {
@@ -420,11 +526,8 @@ class _LeadloopAccessGateState extends State<LeadloopAccessGate>
       }
       return;
     }
-    if (wasAdmin) {
-      await const WorkspaceStateStore().resetAdminWorkspace();
-    }
     if (!mounted) return;
-    _watchPromoter(null);
+    _watchSession(null);
     setState(() {
       _session = null;
       _error = null;
