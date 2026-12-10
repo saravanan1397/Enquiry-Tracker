@@ -88,7 +88,7 @@ exports.sendFollowUpReminders = onSchedule({
     const pendingCount = countSnapshot.data().count;
     if (!pendingCount) continue;
     const signature = hash(`${indiaDay(now)}:${pendingCount}`);
-    const body = `${profile.name || 'Promoter'} has ${pendingCount} pending followups.`;
+    const body = 'Open Enquiry Tracker to review your follow-ups.';
     for (const uid of recipientsFor(promoter.id, ownerIds)) {
       const devices = await firestore.collection('reminderDevices').where('uid', '==', uid).get();
       for (const device of devices.docs) {
@@ -107,9 +107,8 @@ exports.sendFollowUpReminders = onSchedule({
           await admin.messaging().send({
             token: data.token,
             notification: { title: 'Pending follow-ups', body },
-            data: { promoterId: promoter.id, recipientUid: uid, count: String(pendingCount) },
             android: { priority: 'high', ttl: 5 * 60 * 1000,
-              notification: { tag: `followups-${promoter.id}` } },
+              notification: { tag: 'followups', visibility: 'private' } },
           });
           await state.set({ signature, sentAt: admin.firestore.FieldValue.serverTimestamp(),
             leaseUntil: admin.firestore.Timestamp.fromMillis(0) });

@@ -54,10 +54,10 @@ class LeadExportService {
         'Deleted at',
       ],
       ...leads.map((lead) => [
-            lead.name,
-            lead.phone,
+            '[redacted]',
+            '[redacted]',
             lead.shopName,
-            lead.promoterName,
+            '[redacted]',
             _formatDateTime(lead.createdAt),
             _followUpWithTimestamp(lead.followUp1, lead.followUp1At),
             _followUpWithTimestamp(lead.followUp2, lead.followUp2At),
@@ -80,8 +80,8 @@ class LeadExportService {
     if (trimmedComment.isEmpty) {
       return timestamp == null ? '' : _formatFollowUpTimestamp(timestamp);
     }
-    if (timestamp == null) return trimmedComment;
-    return '$trimmedComment || ${_formatFollowUpTimestamp(timestamp)}';
+    if (timestamp == null) return '[redacted]';
+    return '[redacted] || ${_formatFollowUpTimestamp(timestamp)}';
   }
 
   String _formatFollowUpTimestamp(DateTime value) {

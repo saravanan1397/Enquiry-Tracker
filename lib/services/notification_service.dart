@@ -28,8 +28,8 @@ class NotificationService {
       if (permission.authorizationStatus == AuthorizationStatus.authorized) {
         await _register();
       }
-    } catch (error) {
-      debugPrint('Notification setup failed: $error');
+    } catch (_) {
+      debugPrint('Notification setup failed.');
     }
   }
 
@@ -46,8 +46,8 @@ class NotificationService {
       await FirebaseFunctions.instanceFor(region: 'asia-south1')
           .httpsCallable('registerReminderDevice')
           .call({'token': token}).timeout(const Duration(seconds: 15));
-    } catch (error) {
-      debugPrint('Notification registration will retry: $error');
+    } catch (_) {
+      debugPrint('Notification registration will retry.');
     }
   }
 

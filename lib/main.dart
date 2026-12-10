@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'firebase_options.dart';
@@ -17,11 +18,11 @@ Future<void> _initializeFirebase(DevicePerformanceProfile profile) async {
       options: DefaultFirebaseOptions.currentPlatform,
     );
     FirebaseFirestore.instance.settings = Settings(
-      persistenceEnabled: true,
+      persistenceEnabled: !kIsWeb,
       cacheSizeBytes: profile.firestoreCacheSizeBytes,
     );
-  } catch (error) {
-    debugPrint('Firebase is not configured yet: $error');
+  } catch (_) {
+    debugPrint('Firebase initialization failed.');
   }
 }
 

@@ -48,6 +48,28 @@ const account=await request(auth,{method:'POST',body:{email:'admin@example.test'
 uid=account.localId; token=account.idToken;
 const other=await request(auth,{method:'POST',body:{email:'staff@example.test',password:'test-password',returnSecureToken:true}});
 await commit([write('users/'+uid,{active:true,role:'admin'})],'owner');
+const queue = {
+  scope: 'all-sales-tracker-data', monthKey: '2026-12', requestedAt: stamp,
+  requestedByUid: uid, requestedByName: 'Fixture owner', status: 'pending',
+  startedAt: null, completedAt: null, error: null,
+};
+function backupRequest(path, values) {
+  const result = write(path, values);
+  result.update.fields.assetNames = {arrayValue: {}};
+  return result;
+}
+await commit([backupRequest('salesBackupRequests/current', queue)],other.idToken,403);
+await commit([backupRequest('salesBackupRequests/elsewhere', queue)],token,403);
+await commit([backupRequest('salesBackupRequests/current',
+  {...queue,status:'completed'})],token,403);
+await commit([backupRequest('salesBackupRequests/current',
+  {...queue,requestedByUid:other.localId})],token,403);
+await commit([backupRequest('salesBackupRequests/current',queue)]);
+await commit([write('leadDeletionEvents/test-lead',
+  {leadId:'test-lead',deletedAt:stamp,phone:'fixture'})],token,403);
+await commit([write('leadDeletionEvents/test-lead',
+  {leadId:'different-lead',deletedAt:stamp})],token,403);
+await commit([write('leadDeletionEvents/test-lead',{leadId:'test-lead',deletedAt:stamp})]);
 const supplierWrite=write('is_suppliers/'+supplier,{name:'Fixture supplier',phone:'',email:'',notes:'',active:true,actor:uid,at:stamp});
 await commit([supplierWrite],other.idToken,403);
 await commit([supplierWrite]);

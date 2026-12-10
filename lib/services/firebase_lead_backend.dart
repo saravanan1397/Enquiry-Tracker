@@ -522,7 +522,7 @@ class FirebaseLeadBackend {
                 allowEmptyWatermark: !incremental,
               ))
           .catchError((Object error, StackTrace stackTrace) {
-        debugPrint('Lead snapshot processing failed: $error');
+        debugPrint('Lead snapshot processing failed.');
       });
     }));
 
@@ -554,7 +554,7 @@ class FirebaseLeadBackend {
           );
           onChanged();
         }).catchError((Object error, StackTrace stackTrace) {
-          debugPrint('Lead assignment processing failed: $error');
+          debugPrint('Lead assignment processing failed.');
         });
       }));
     }
@@ -581,7 +581,7 @@ class FirebaseLeadBackend {
         );
         onChanged();
       }).catchError((Object error, StackTrace stackTrace) {
-        debugPrint('Lead deletion processing failed: $error');
+        debugPrint('Lead deletion processing failed.');
       });
     }));
     return subscriptions;

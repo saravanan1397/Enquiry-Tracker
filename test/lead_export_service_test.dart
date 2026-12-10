@@ -48,16 +48,22 @@ void main() {
         files.singleWhere((file) => file.name == 'xl/worksheets/sheet2.xml');
     final styles = files.singleWhere((file) => file.name == 'xl/styles.xml');
     final customersXml = utf8.decode(customers.content as List<int>);
-    expect(customersXml, contains('Active customer'));
-    expect(customersXml, contains('Initial enquiry || 08-09-2026 10:00 AM'));
+    expect(customersXml, isNot(contains('Active customer')));
+    expect(customersXml, isNot(contains('9000000000')));
+    expect(customersXml, isNot(contains('Promoter 1')));
+    expect(customersXml, isNot(contains('Initial enquiry')));
+    expect(customersXml, contains('[redacted] || 08-09-2026 10:00 AM'));
     expect(customersXml, contains('Follow-up 1'));
     expect(customersXml, contains('Follow-up 4'));
-    expect(customersXml, contains('Fourth response || 09-09-2026 10:00 AM'));
+    expect(customersXml, isNot(contains('Fourth response')));
+    expect(customersXml, contains('[redacted] || 09-09-2026 10:00 AM'));
     expect(customersXml, contains('Purchased'));
     expect(customersXml, isNot(contains('Follow-up 1 at')));
     expect(customersXml, contains('s="1"'));
     expect(utf8.decode(styles.content as List<int>), contains('FFFFEB3B'));
     expect(utf8.decode(recycleBin.content as List<int>),
-        contains('Deleted customer'));
+        isNot(contains('Deleted customer')));
+    expect(utf8.decode(recycleBin.content as List<int>),
+        isNot(contains('9111111111')));
   });
 }

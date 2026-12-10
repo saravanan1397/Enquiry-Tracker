@@ -1015,13 +1015,15 @@ class _LeadloopShellState extends State<LeadloopShell> {
     NotificationService.instance.start(widget.session.uid);
     if (NotificationService.instance.supported) {
       _messages = FirebaseMessaging.onMessage.listen((message) {
-        if (!mounted || message.data['recipientUid'] != widget.session.uid) {
+        final legacyRecipient = message.data['recipientUid'];
+        if (!mounted ||
+            (legacyRecipient != null && legacyRecipient != widget.session.uid)) {
           return;
         }
-        final body = message.notification?.body;
-        if (body != null) {
+        if (message.notification?.title == 'Pending follow-ups') {
           ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(body)));
+              .showSnackBar(const SnackBar(content: Text(
+                  'Open Follow-ups to review pending work.')));
         }
       });
     }
@@ -1034,7 +1036,7 @@ class _LeadloopShellState extends State<LeadloopShell> {
         _leadSubscriptions.add(_firebaseBackend.watchPromoters().listen(
           (promoters) => _promoterProfiles.value = promoters,
           onError: (Object error, StackTrace stackTrace) {
-            debugPrint('Promoter request watch failed: $error\n$stackTrace');
+            debugPrint('Promoter request watch failed.');
             _promoterProfiles.value = const [];
           },
         ));
@@ -1076,7 +1078,7 @@ class _LeadloopShellState extends State<LeadloopShell> {
       _refreshLeadViews();
     } catch (error, stackTrace) {
       // The local store remains usable. The next connectivity event retries.
-      debugPrint('Lead sync failed: $error\n$stackTrace');
+      debugPrint('Lead sync failed.');
       rethrow;
     }
   }
@@ -1238,8 +1240,8 @@ class _LeadloopShellState extends State<LeadloopShell> {
       _showExportMessage(result.status == ShareResultStatus.dismissed
           ? 'Export was cancelled.'
           : 'Choose where to save or share the Excel export.');
-    } catch (error) {
-      debugPrint('Customer export${email ? ' email' : ''} failed: $error');
+    } catch (_) {
+      debugPrint('Customer report export failed.');
       if (mounted) {
         _showExportMessage(email
             ? 'Could not send the Excel email. Check the email service setup and try again.'
@@ -2805,7 +2807,7 @@ class _LeadloopAdminScreenState extends State<LeadloopAdminScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: Text(
-                  '${lead.phone}\nFollow-up ${lead.followUpNumber + 1} due ${dueAt == null ? '—' : _formatDateTime(dueAt)}',
+                  '${_maskedCustomerPhone(lead.phone)}\nFollow-up ${lead.followUpNumber + 1} due ${dueAt == null ? '—' : _formatDateTime(dueAt)}',
                 ),
                 isThreeLine: true,
                 trailing: const Icon(Icons.edit_outlined),
@@ -3113,7 +3115,7 @@ class _LeadloopAdminScreenState extends State<LeadloopAdminScreen> {
                   rows: visibleLeads.map((lead) {
                     final commentLayout = _commentLayout(lead);
                     return DataRow(cells: [
-                      DataCell(Text('${lead.name}\n${lead.phone}')),
+                      DataCell(Text('${lead.name}\n${_maskedCustomerPhone(lead.phone)}')),
                       DataCell(Text(_formatDateTime(lead.createdAt))),
                       DataCell(SizedBox(
                         width: commentLayout.width,
@@ -4254,7 +4256,7 @@ class _LeadloopRecycleBinScreenState extends State<LeadloopRecycleBinScreen> {
               child: ListTile(
                 title: Text(lead.name),
                 subtitle: Text(
-                    '${lead.phone}\n${lead.shopName} · ${lead.promoterName}\nEntered ${_formatDateTime(lead.createdAt)}'),
+                    '${_maskedCustomerPhone(lead.phone)}\n${lead.shopName} · ${lead.promoterName}\nEntered ${_formatDateTime(lead.createdAt)}'),
                 isThreeLine: true,
                 trailing: Wrap(
                   children: [

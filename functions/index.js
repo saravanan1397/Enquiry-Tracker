@@ -32,12 +32,21 @@ exports.sendCustomerExport = onCall(
       throw new HttpsError("permission-denied", "Only the owner can email exports.");
     }
 
+    const { email, email_verified: emailVerified, auth_time: authTime } = request.auth.token || {};
+    const now = Math.floor(Date.now() / 1000);
+    if (!Number.isInteger(authTime) || authTime > now || now - authTime > 300) {
+      throw new HttpsError("failed-precondition", "Sign in again before exporting customer data.");
+    }
     const recipient = String(request.data?.recipient || "").trim();
     const fileName = String(request.data?.fileName || "enquiry_tracker_export.xlsx")
       .replace(/[^A-Za-z0-9._-]/g, "_");
     const fileBase64 = String(request.data?.fileBase64 || "");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
       throw new HttpsError("invalid-argument", "Enter a valid recipient email address.");
+    }
+    if (emailVerified !== true || typeof email !== "string" ||
+        recipient.toLowerCase() !== email.toLowerCase()) {
+      throw new HttpsError("permission-denied", "Exports can only be sent to your verified sign-in address.");
     }
     if (!fileBase64 || fileBase64.length > maxEncodedAttachmentLength) {
       throw new HttpsError(
@@ -69,7 +78,6 @@ exports.sendCustomerExport = onCall(
     if (!response.ok) {
       logger.error("Export email delivery failed", {
         status: response.status,
-        response: await response.text(),
       });
       throw new HttpsError("internal", "The email provider could not send the export.");
     }

@@ -59,18 +59,14 @@ for (const candidate of queued.docs) {
       data: { uid: claimed.promoterId, confirmation: 'DELETE' },
     });
     await reference.delete();
-    console.log(`Permanently deleted promoter account ${claimed.promoterId}.`);
-  } catch (error) {
-    const causeCode = error?.details?.causeCode;
-    const causeMessage = error?.details?.causeMessage;
-    const message = causeMessage
-      ? `${String(error?.message ?? error)} Cause (${causeCode ?? 'unknown'}): ${String(causeMessage).slice(0, 400)}`
-      : String(error?.message ?? error).slice(0, 500);
-    console.error(`Promoter deletion ${candidate.id} failed: ${message}`);
+    console.log('Permanently deleted one promoter account.');
+  } catch {
+    const message = 'Promoter deletion could not be completed. Check maintenance configuration and retry.';
+    console.error(message);
     await reference.update({
       status: 'failed',
       completedAt: Timestamp.now(),
-      error: message.slice(0, 900),
+      error: message,
     });
   }
 }
