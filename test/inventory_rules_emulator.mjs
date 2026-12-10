@@ -48,6 +48,19 @@ const account=await request(auth,{method:'POST',body:{email:'admin@example.test'
 uid=account.localId; token=account.idToken;
 const other=await request(auth,{method:'POST',body:{email:'staff@example.test',password:'test-password',returnSecureToken:true}});
 await commit([write('users/'+uid,{active:true,role:'admin'})],'owner');
+const staff = other.localId;
+const staffLead = write('leads/transport-policy-staff', {promoterId:staff,shopId:source,name:'Synthetic enquiry'});
+const unrelatedLead = write('leads/transport-policy-owner', {promoterId:uid,shopId:source,name:'Other synthetic enquiry'});
+await commit([write('promoters/'+staff,{active:true,role:'promoter',shopId:source}),unrelatedLead],'owner');
+await request(db+'/leads/transport-policy-owner',{},403);
+await request(db+'/leads/transport-policy-owner',{credential:other.idToken},403);
+await commit([staffLead],other.idToken);
+await request(db+'/leads/transport-policy-staff',{credential:other.idToken});
+await request(db+'/leads/transport-policy-staff',{credential:token});
+await commit([write('promoters/'+staff,{status:'deleting'},{update:true})],'owner');
+await request(db+'/leads/transport-policy-staff',{credential:other.idToken},403);
+await commit([staffLead],other.idToken,403);
+await request(db+'/leads/transport-policy-staff',{credential:token});
 const queue = {
   scope: 'all-sales-tracker-data', monthKey: '2026-12', requestedAt: stamp,
   requestedByUid: uid, requestedByName: 'Fixture owner', status: 'pending',

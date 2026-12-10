@@ -17,7 +17,8 @@ service cloud.firestore {
       return signedIn()
         && exists(/databases/$(database)/documents/promoters/$(request.auth.uid))
         && get(/databases/$(database)/documents/promoters/$(request.auth.uid)).data.role == 'promoter'
-        && get(/databases/$(database)/documents/promoters/$(request.auth.uid)).data.active == true;
+        && get(/databases/$(database)/documents/promoters/$(request.auth.uid)).data.active == true
+        && get(/databases/$(database)/documents/promoters/$(request.auth.uid)).data.get('status', '') != 'deleting';
     }
 
     // Owners can view and manage every lead. Promoters can only create or
