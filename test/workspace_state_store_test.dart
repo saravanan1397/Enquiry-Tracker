@@ -18,6 +18,8 @@ void main() {
     expect(await store.readOwnerView(), OwnerWorkspaceView.sales);
     await store.writeOwnerView(OwnerWorkspaceView.inventory);
     expect(await store.readOwnerView(), OwnerWorkspaceView.inventory);
+    await store.writeOwnerView(OwnerWorkspaceView.websiteMedia);
+    expect(await store.readOwnerView(), OwnerWorkspaceView.websiteMedia);
   });
 
   test('admin logout resets the next login to the widgets home page', () async {

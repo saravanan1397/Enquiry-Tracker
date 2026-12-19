@@ -16,6 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'models/customer_lead.dart';
 import 'inventory_widget.dart';
 import 'owner_home.dart';
+import 'website_media_screen.dart';
 import 'email_recovery_ui.dart';
 import 'promoter_deletion_dialog.dart';
 import 'sales_tracker_screen.dart';
@@ -949,6 +950,7 @@ class _LeadloopShellState extends State<LeadloopShell> {
   bool _ownerFollowupOpen = false;
   bool _ownerSalesOpen = false;
   bool _ownerInventoryOpen = false;
+  bool _ownerWebsiteMediaOpen = false;
   bool _ownerViewTouched = false;
   final WorkspaceStateStore _workspaceState = const WorkspaceStateStore();
   final ValueNotifier<int> _leadRevision = ValueNotifier(0);
@@ -956,7 +958,8 @@ class _LeadloopShellState extends State<LeadloopShell> {
       ValueNotifier(null);
 
   bool get _ownerModuleOpen =>
-      _ownerFollowupOpen || _ownerSalesOpen || _ownerInventoryOpen;
+      _ownerFollowupOpen || _ownerSalesOpen || _ownerInventoryOpen ||
+      _ownerWebsiteMediaOpen;
 
   void _ownerBack() => _openOwnerView(OwnerWorkspaceView.dashboard);
 
@@ -966,6 +969,7 @@ class _LeadloopShellState extends State<LeadloopShell> {
         view == OwnerWorkspaceView.promoters;
     _ownerSalesOpen = view == OwnerWorkspaceView.sales;
     _ownerInventoryOpen = kIsWeb && view == OwnerWorkspaceView.inventory;
+    _ownerWebsiteMediaOpen = kIsWeb && view == OwnerWorkspaceView.websiteMedia;
   }
 
   void _openOwnerView(OwnerWorkspaceView view) {
@@ -1306,7 +1310,9 @@ class _LeadloopShellState extends State<LeadloopShell> {
     final isAdmin = widget.role == LeadloopRole.admin;
     final compactHeader = MediaQuery.sizeOf(context).width < 720;
     final Widget workspaceBody;
-    if (isAdmin && _ownerInventoryOpen) {
+    if (isAdmin && _ownerWebsiteMediaOpen) {
+      workspaceBody = const WebsiteMediaScreen();
+    } else if (isAdmin && _ownerInventoryOpen) {
       workspaceBody = InventoryWidgetScreen(adminDark: widget.isDarkMode);
     } else if (isAdmin && _ownerSalesOpen) {
       workspaceBody = SalesTrackerScreen(
@@ -1327,6 +1333,9 @@ class _LeadloopShellState extends State<LeadloopShell> {
                   : null,
               onInventory: kIsWeb
                   ? () => _openOwnerView(OwnerWorkspaceView.inventory)
+                  : null,
+              onWebsiteMedia: kIsWeb
+                  ? () => _openOwnerView(OwnerWorkspaceView.websiteMedia)
                   : null,
             );
           }
@@ -1357,7 +1366,9 @@ class _LeadloopShellState extends State<LeadloopShell> {
     }
     final workspaceKey = !isAdmin
         ? 'promoter'
-        : _ownerInventoryOpen
+        : _ownerWebsiteMediaOpen
+            ? 'website-media'
+            : _ownerInventoryOpen
             ? 'inventory'
             : _ownerSalesOpen
                 ? 'sales'

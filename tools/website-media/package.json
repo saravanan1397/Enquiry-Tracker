@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "firebase-admin": "14.7.0",
+    "sharp": "0.35.6"
+  }
+}

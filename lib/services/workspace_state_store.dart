@@ -1,6 +1,13 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-enum OwnerWorkspaceView { dashboard, followups, sales, promoters, inventory }
+enum OwnerWorkspaceView {
+  dashboard,
+  followups,
+  sales,
+  promoters,
+  inventory,
+  websiteMedia
+}
 
 class WorkspaceStateStore {
   const WorkspaceStateStore({FlutterSecureStorage? storage})

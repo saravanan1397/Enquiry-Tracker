@@ -12,12 +12,14 @@ class OwnerHome extends StatelessWidget {
     required this.onFollowup,
     required this.onSales,
     this.onInventory,
+    this.onWebsiteMedia,
   });
 
   final List<CustomerLead> leads;
   final VoidCallback onFollowup;
   final VoidCallback? onSales;
   final VoidCallback? onInventory;
+  final VoidCallback? onWebsiteMedia;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -112,6 +114,19 @@ class OwnerHome extends StatelessWidget {
                       ],
                       onTap: onInventory,
                     );
+                    final websiteMediaCard = _ModuleCard(
+                      title: 'Website Media',
+                      eyebrow: 'WEBSITE',
+                      description: 'Manage offer images and gallery photos',
+                      footer: 'Publish or remove photos from the public site.',
+                      icon: Icons.photo_library_outlined,
+                      actionLabel: 'Open Website Media',
+                      lightAccent: const Color(0xFF8A530E),
+                      darkAccent: const Color(0xFFFFCC7C),
+                      lightGradient: const [Color(0xFFFFFAEF), Color(0xFFF6E8C9)],
+                      darkGradient: const [Color(0xFF251B11), Color(0xFF382819)],
+                      onTap: onWebsiteMedia,
+                    );
                     if (constraints.maxWidth < 920) {
                       return Column(
                         children: [
@@ -121,6 +136,8 @@ class OwnerHome extends StatelessWidget {
                           if (kIsWeb) ...[
                             const SizedBox(height: 16),
                             inventoryCard,
+                            const SizedBox(height: 16),
+                            websiteMediaCard,
                           ],
                         ],
                       );
@@ -138,6 +155,8 @@ class OwnerHome extends StatelessWidget {
                         if (kIsWeb) ...[
                           const SizedBox(height: 18),
                           inventoryCard,
+                            const SizedBox(height: 18),
+                            websiteMediaCard,
                         ],
                       ],
                     );
