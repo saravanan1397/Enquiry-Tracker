@@ -15,6 +15,7 @@ void main() {
         var openedFollowups = false;
         var openedSales = false;
         var openedInventory = false;
+        var openedSessions = false;
         await tester.pumpWidget(MaterialApp(
           theme: ThemeData(brightness: brightness),
           home: Scaffold(
@@ -23,6 +24,7 @@ void main() {
               onFollowup: () => openedFollowups = true,
               onSales: () => openedSales = true,
               onInventory: () => openedInventory = true,
+              onLiveSessions: () => openedSessions = true,
             ),
           ),
         ));
@@ -37,6 +39,10 @@ void main() {
         final followupPosition =
             tester.getTopLeft(find.text('Followup widget'));
         final salesPosition = tester.getTopLeft(find.text('Sales tracker'));
+        expect(tester.getTopLeft(find.text('Live Sessions')).dy,
+            lessThan(followupPosition.dy));
+        await tester.tap(find.text('Live Sessions'));
+        expect(openedSessions, isTrue);
         if (width < 920) {
           expect(salesPosition.dy, greaterThan(followupPosition.dy));
         } else {

@@ -6,7 +6,8 @@ enum OwnerWorkspaceView {
   sales,
   promoters,
   inventory,
-  websiteMedia
+  websiteMedia,
+  liveSessions
 }
 
 class WorkspaceStateStore {

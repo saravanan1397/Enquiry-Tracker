@@ -13,6 +13,7 @@ class OwnerHome extends StatelessWidget {
     required this.onSales,
     this.onInventory,
     this.onWebsiteMedia,
+    this.onLiveSessions,
   });
 
   final List<CustomerLead> leads;
@@ -20,6 +21,7 @@ class OwnerHome extends StatelessWidget {
   final VoidCallback? onSales;
   final VoidCallback? onInventory;
   final VoidCallback? onWebsiteMedia;
+  final VoidCallback? onLiveSessions;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -29,6 +31,16 @@ class OwnerHome extends StatelessWidget {
             vertical: viewport.maxWidth < 600 ? 12 : 20,
           ),
           children: [
+            if (onLiveSessions != null) ...[
+              Center(
+                child: OutlinedButton.icon(
+                  onPressed: onLiveSessions,
+                  icon: const Icon(Icons.devices_outlined),
+                  label: const Text('Live Sessions'),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1280),
@@ -123,8 +135,14 @@ class OwnerHome extends StatelessWidget {
                       actionLabel: 'Open Website Media',
                       lightAccent: const Color(0xFF8A530E),
                       darkAccent: const Color(0xFFFFCC7C),
-                      lightGradient: const [Color(0xFFFFFAEF), Color(0xFFF6E8C9)],
-                      darkGradient: const [Color(0xFF251B11), Color(0xFF382819)],
+                      lightGradient: const [
+                        Color(0xFFFFFAEF),
+                        Color(0xFFF6E8C9)
+                      ],
+                      darkGradient: const [
+                        Color(0xFF251B11),
+                        Color(0xFF382819)
+                      ],
                       onTap: onWebsiteMedia,
                     );
                     if (constraints.maxWidth < 920) {
@@ -155,8 +173,8 @@ class OwnerHome extends StatelessWidget {
                         if (kIsWeb) ...[
                           const SizedBox(height: 18),
                           inventoryCard,
-                            const SizedBox(height: 18),
-                            websiteMediaCard,
+                          const SizedBox(height: 18),
+                          websiteMediaCard,
                         ],
                       ],
                     );

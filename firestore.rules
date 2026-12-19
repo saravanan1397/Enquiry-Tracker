@@ -493,6 +493,41 @@ service cloud.firestore {
     }
 
     // Deny every collection not explicitly listed above.
+    function liveSessionPolicy() {
+      return /databases/$(database)/documents/securityConfig/liveSessions;
+    }
+
+    match /securityConfig/liveSessions {
+      allow get: if isAdmin() && resource.data.ownerUid == request.auth.uid;
+      allow write, list: if false;
+    }
+
+    match /liveSessions/{sessionId} {
+      function exactOwner() {
+        return isAdmin() && exists(liveSessionPolicy())
+          && get(liveSessionPolicy()).data.ownerUid == request.auth.uid;
+      }
+      function writerAllowed(role) {
+        return exists(liveSessionPolicy())
+          && ((role == 'admin' && isAdmin())
+            || (role == 'promoter' && isPromoter()));
+      }
+      allow get, list: if exactOwner();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid','role','signedInAt','lastSeen','device','browser'])
+        && request.resource.data.uid == request.auth.uid
+        && writerAllowed(request.resource.data.role)
+        && request.resource.data.signedInAt == request.auth.token.auth_time
+        && request.resource.data.lastSeen == request.time
+        && request.resource.data.device in ['Mobile','Desktop','Tablet','Unknown']
+        && request.resource.data.browser in ['Edge','Opera','Firefox','Chrome','Safari','Android app','Native app','Unknown'];
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && writerAllowed(resource.data.role)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen'])
+        && request.resource.data.lastSeen == request.time;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -68,6 +68,30 @@ await commit([write('leads/transport-policy-staff',
   {...leadFields,outcome:'purchased',followUp1:'Fixture note'})],other.idToken);
 await request(db+'/leads/transport-policy-staff',{credential:other.idToken});
 await request(db+'/leads/transport-policy-staff',{credential:token});
+const activeSession = {
+  uid: staff, role: 'promoter', device: 'Mobile', browser: 'Android app',
+  signedInAt: JSON.parse(Buffer.from(other.idToken.split('.')[1], 'base64url')).auth_time,
+  lastSeen: stamp,
+};
+const sessionPath = 'liveSessions/session-test';
+await commit([write(sessionPath,activeSession)],other.idToken,403);
+await commit([write('securityConfig/liveSessions',{ownerUid:uid})],'owner');
+await request(db+'/securityConfig/liveSessions',{credential:other.idToken},403);
+await request(db+'/securityConfig/liveSessions',{credential:token});
+await commit([write(sessionPath,{...activeSession,role:'admin'})],other.idToken,403);
+await commit([write(sessionPath,{...activeSession,uid})],other.idToken,403);
+await commit([write(sessionPath,{...activeSession,signedInAt:1})],other.idToken,403);
+await commit([write(sessionPath,{...activeSession,ip:'not allowed'})],other.idToken,403);
+await commit([write(sessionPath,activeSession)],other.idToken);
+await request(db+'/'+sessionPath,{credential:other.idToken},403);
+await request(db+'/liveSessions',{credential:token});
+const secondAdmin = await request(auth,{method:'POST',body:{email:'viewer@example.test',password:'test-password',returnSecureToken:true}});
+await commit([write('users/'+secondAdmin.localId,{active:true,role:'admin'})],'owner');
+await request(db+'/liveSessions',{credential:secondAdmin.idToken},403);
+await commit([write(sessionPath,{...activeSession,device:'Desktop'})],other.idToken,403);
+await commit([write(sessionPath,{lastSeen:stamp},{update:true})],other.idToken);
+await commit([{delete:prefix+sessionPath}],other.idToken);
+await request(db+'/'+sessionPath,{credential:token},404);
 await commit([write('promoters/'+staff,{status:'deleting'},{update:true})],'owner');
 await request(db+'/leads/transport-policy-staff',{credential:other.idToken},403);
 await commit([staffLead],other.idToken,403);
