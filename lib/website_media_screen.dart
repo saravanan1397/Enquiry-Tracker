@@ -28,6 +28,7 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
   List<Map<String, dynamic>> _items = [];
   List<Map<String, dynamic>>? _liveItems;
   bool _loaded = false;
+  bool _verificationNeeded = false;
   Timer? _poll;
 
   List<Map<String, dynamic>> get _current =>
@@ -135,11 +136,16 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
       await work();
     } catch (error) {
       if (mounted) {
-        setState(() => _error = error is StateError
-            ? error.message.toString()
-            : error is FormatException
-                ? error.message
-                : 'The request could not be completed. Refresh before retrying.');
+        setState(() {
+          _error = error is StateError
+              ? error.message.toString()
+              : error is FormatException
+                  ? error.message
+                  : 'The request could not be completed. Refresh before retrying.';
+          if (_error!.contains('Verify your owner email')) {
+            _verificationNeeded = true;
+          }
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -149,6 +155,44 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
   Future<void> _refresh() => _run(() async {
         final result = await _request('GET');
         if (mounted) setState(() => _loadItems(result));
+      });
+
+  Future<void> _sendVerification() => _run(() async {
+        final user = FirebaseAuth.instance.currentUser;
+        if (user?.email == null) {
+          throw StateError('Sign in with your owner email first.');
+        }
+        try {
+          await user!.sendEmailVerification();
+        } on FirebaseAuthException catch (error) {
+          throw StateError(error.code == 'too-many-requests'
+              ? 'Please wait before requesting another verification email.'
+              : 'Could not send the verification email. Sign in again and retry.');
+        }
+        if (mounted) {
+          setState(() => _status =
+              'Verification email sent. Open its link, then select Check verification.');
+        }
+      });
+
+  Future<void> _checkVerification() => _run(() async {
+        final user = FirebaseAuth.instance.currentUser;
+        if (user == null) throw StateError('Sign in again first.');
+        await user.reload();
+        final refreshed = FirebaseAuth.instance.currentUser;
+        if (refreshed == null || !refreshed.emailVerified) {
+          throw StateError(
+              'Email is not verified yet. Open the link in your inbox first.');
+        }
+        await refreshed.getIdToken(true);
+        final result = await _request('GET');
+        if (mounted) {
+          setState(() {
+            _loadItems(result);
+            _verificationNeeded = false;
+            _status = 'Email verified. Publisher access confirmed.';
+          });
+        }
       });
 
   Future<void> _pick() => _run(() async {
@@ -314,7 +358,8 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
                 child: Semantics(
                   liveRegion: true,
                   child: Text(
-                    _error!.contains('Sign in again with an authorized publisher')
+                    _error!.contains(
+                            'Sign in again with an authorized publisher')
                         ? 'Publisher access could not be verified. Sign out and sign in with the authorized owner account, then refresh. If this persists, check the publisher service configuration.'
                         : _error!,
                     style: TextStyle(color: theme.colorScheme.error),
@@ -323,6 +368,21 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
               ),
             if (_status != null)
               Semantics(liveRegion: true, child: Text(_status!)),
+            if (_verificationNeeded)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Wrap(spacing: 10, runSpacing: 8, children: [
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _sendVerification,
+                    icon: const Icon(Icons.mark_email_read_outlined),
+                    label: const Text('Send verification email'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy ? null : _checkVerification,
+                    child: const Text('Check verification'),
+                  ),
+                ]),
+              ),
             Card(
                 child: Padding(
                     padding: const EdgeInsets.all(16),
