@@ -3,6 +3,7 @@
   "name": "ssh-website-publisher",
   "main": "worker.mjs",
   "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["fetch_redirect_error"],
   "workers_dev": true,
   "keep_vars": true,
   "observability": { "enabled": false },
