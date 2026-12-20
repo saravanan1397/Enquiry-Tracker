@@ -169,8 +169,24 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
 
   Future<void> _refresh() => _run(() async {
         _previews.clear();
+        // Firebase may have verified the email since this session's token
+        // was issued. Reload the account and mint a fresh token before
+        // asking the publisher to inspect its email_verified claim.
+        final user = FirebaseAuth.instance.currentUser;
+        if (user == null) throw StateError('Sign in as an authorized admin.');
+        await user.reload();
+        final refreshed = FirebaseAuth.instance.currentUser;
+        if (refreshed == null || refreshed.uid != user.uid) {
+          throw StateError('Sign in again as an authorized admin.');
+        }
+        await refreshed.getIdToken(true);
         final result = await _request('GET');
-        if (mounted) setState(() => _loadItems(result));
+        if (mounted) {
+          setState(() {
+            _loadItems(result);
+            _verificationNeeded = false;
+          });
+        }
       });
 
   Future<void> _sendVerification() => _run(() async {
@@ -387,17 +403,28 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
             if (_verificationNeeded)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: Wrap(spacing: 10, runSpacing: 8, children: [
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _sendVerification,
-                    icon: const Icon(Icons.mark_email_read_outlined),
-                    label: const Text('Send verification email'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _busy ? null : _checkVerification,
-                    child: const Text('Check verification'),
-                  ),
-                ]),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        'Signed-in email: ${FirebaseAuth.instance.currentUser?.email ?? 'Not available'}'),
+                    SelectableText(
+                        'Firebase UID: ${FirebaseAuth.instance.currentUser?.uid ?? 'Not available'}'),
+                    const Text(
+                        'Verify this email, then check verification. Refresh also updates the sign-in token.'),
+                    Wrap(spacing: 10, runSpacing: 8, children: [
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _sendVerification,
+                        icon: const Icon(Icons.mark_email_read_outlined),
+                        label: const Text('Send verification email'),
+                      ),
+                      OutlinedButton(
+                        onPressed: _busy ? null : _checkVerification,
+                        child: const Text('Check verification'),
+                      ),
+                    ]),
+                  ],
+                ),
               ),
             Card(
                 child: Padding(

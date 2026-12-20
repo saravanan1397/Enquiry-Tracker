@@ -31,6 +31,14 @@ test('verify signed Firebase token, reject revoked, disabled and non-owner', asy
   await assert.rejects(verifyFirebase(token,{...env,WEBSITE_MEDIA_ADMIN_UIDS:'other'},authFetch));
   await assert.rejects(verifyFirebase(token.slice(0,-8)+'AAAAAAAA',env,authFetch));
 });
+
+test('a stale unverified token is rejected until Firebase issues a verified token', async () => {
+  const unverified = await signJwt({...claims,email_verified:false},pem,{alg:'RS256',kid:'test'});
+  const lookup = async url => url.includes('/jwk/') ? Response.json({keys:[jwk]}) :
+    Response.json({users:[{localId:'owner',emailVerified:true,validSince:'0',disabled:false}]});
+  await assert.rejects(verifyFirebase(unverified,env,lookup), /Verify your owner email/);
+  assert.equal((await verifyFirebase(token,{...env,WEBSITE_MEDIA_ADMIN_UIDS:' other, owner '},lookup)).sub,'owner');
+});
 test('PKCS1 GitHub key signs and receipt tampering is rejected', async () => {
   const receipt = await seal({uid:'owner'},env.UPLOAD_RECEIPT_SECRET);
   assert.deepEqual(await unseal(receipt,env.UPLOAD_RECEIPT_SECRET),{uid:'owner'});
