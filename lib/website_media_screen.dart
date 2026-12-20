@@ -462,15 +462,20 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
             Text(_liveItems == null
                 ? 'Live deployment status not yet verified.'
                 : '${live.length} live on the public website.'),
+            const SizedBox(height: 10),
             if (_section == 'offers')
-              OutlinedButton.icon(
-                onPressed:
-                    !_busy && _configured && _loaded && _current.isNotEmpty
-                        ? () => _remove(null, all: true)
-                        : null,
-                icon: const Icon(Icons.delete_sweep_outlined),
-                label: const Text('Delete all offers'),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed:
+                      !_busy && _configured && _loaded && _current.isNotEmpty
+                          ? () => _remove(null, all: true)
+                          : null,
+                  icon: const Icon(Icons.delete_sweep_outlined),
+                  label: const Text('Delete all offers'),
+                ),
               ),
+            const SizedBox(height: 12),
             if (visible.isEmpty)
               Text(_configured
                   ? 'No images loaded for this section.'
@@ -481,8 +486,8 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 280,
                   mainAxisExtent: 255,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8),
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12),
               itemCount: visible.length,
               itemBuilder: (context, index) {
                 final item = visible[index];
@@ -503,10 +508,19 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
                                     fit: BoxFit.contain,
                                     errorBuilder: (_, __, ___) => const Icon(
                                         Icons.image_not_supported_outlined))
-                                : const Icon(Icons.cloud_sync_outlined,
-                                    size: 40)),
+                                : const Center(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.cloud_sync_outlined,
+                                            size: 32),
+                                        SizedBox(height: 6),
+                                        Text('Preview not available'),
+                                      ],
+                                    ),
+                                  )),
                         Padding(
-                            padding: const EdgeInsets.all(8),
+                            padding: const EdgeInsets.all(12),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
