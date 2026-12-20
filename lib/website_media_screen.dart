@@ -408,8 +408,6 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
                   children: [
                     Text(
                         'Signed-in email: ${FirebaseAuth.instance.currentUser?.email ?? 'Not available'}'),
-                    SelectableText(
-                        'Firebase UID: ${FirebaseAuth.instance.currentUser?.uid ?? 'Not available'}'),
                     const Text(
                         'Verify this email, then check verification. Refresh also updates the sign-in token.'),
                     Wrap(spacing: 10, runSpacing: 8, children: [
