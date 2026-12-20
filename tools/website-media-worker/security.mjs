@@ -44,8 +44,7 @@ export async function verifyFirebase(token, env, fetcher = fetch) {
         claims.aud !== env.FIREBASE_PROJECT_ID || claims.iss !== 'https://securetoken.google.com/' + env.FIREBASE_PROJECT_ID ||
         typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 128 ||
         !Number.isInteger(claims.exp) || claims.exp <= now || !Number.isInteger(claims.iat) || claims.iat > now + 30 ||
-        !Number.isInteger(claims.auth_time) || claims.auth_time > now + 30 || claims.email_verified !== true ||
-        !env.WEBSITE_MEDIA_ADMIN_UIDS.split(',').map(s => s.trim()).includes(claims.sub)) throw Error();
+        !Number.isInteger(claims.auth_time) || claims.auth_time > now + 30) throw Error();
     if (!keysCache || keysCache.until < Date.now()) {
       const res = await fetcher('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com', { redirect: 'error', signal: AbortSignal.timeout(8000) });
       if (!res.ok) throw Error();
@@ -57,16 +56,22 @@ export async function verifyFirebase(token, env, fetcher = fetch) {
     if (!jwk) throw Error();
     const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
     if (!await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, decode64(parts[2]), enc.encode(parts[0] + '.' + parts[1]))) throw Error();
+    if (!env.WEBSITE_MEDIA_ADMIN_UIDS.split(',').map(s => s.trim()).includes(claims.sub))
+      fail(403, 'This account is not enabled for website publishing.');
+    if (claims.email_verified !== true) fail(403, 'Verify your owner email in Firebase, then sign out and sign in again.');
     const response = await fetcher('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(env.FIREBASE_WEB_API_KEY), {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: token }),
     });
-    if (!response.ok) throw Error();
+    if (!response.ok) fail(503, 'Publisher account verification is unavailable. Check the Firebase service configuration.');
     const user = (await response.json()).users?.[0];
     if (!user || user.localId !== claims.sub || user.disabled === true || user.emailVerified !== true ||
         typeof user.validSince !== 'string' || !/^\d+$/.test(user.validSince) || claims.auth_time < Number(user.validSince)) throw Error();
     return claims;
-  } catch { fail(401, 'Sign in again with an authorized publisher account.'); }
+  } catch (error) {
+    if (error instanceof Failure) throw error;
+    fail(401, 'Sign in again with an authorized publisher account.');
+  }
 }
 async function receiptKey(secret) {
   if (typeof secret !== 'string' || secret.length < 32) throw Error('Missing receipt secret');

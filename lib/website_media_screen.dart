@@ -309,10 +309,18 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
                           'Publishing is not connected. Configure the Website Media service URL in the web build.'))),
             if (_busy) const LinearProgressIndicator(),
             if (_error != null)
-              Semantics(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Semantics(
                   liveRegion: true,
-                  child: Text(_error!,
-                      style: TextStyle(color: theme.colorScheme.error))),
+                  child: Text(
+                    _error!.contains('Sign in again with an authorized publisher')
+                        ? 'Publisher access could not be verified. Sign out and sign in with the authorized owner account, then refresh. If this persists, check the publisher service configuration.'
+                        : _error!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+              ),
             if (_status != null)
               Semantics(liveRegion: true, child: Text(_status!)),
             Card(
@@ -378,6 +386,7 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
                                           labelText: 'Image description'))),
                             ]),
                           ),
+                        const SizedBox(height: 12),
                         FilledButton(
                             onPressed: _configured &&
                                     _loaded &&
