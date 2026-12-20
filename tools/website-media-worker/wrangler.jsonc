@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "ssh-website-publisher",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "keep_vars": true,
+  "observability": { "enabled": false },
+  "ratelimits": [
+    { "name": "MEDIA_LIMITER", "namespace_id": "827461935", "simple": { "limit": 60, "period": 60 } }
+  ]
+}

@@ -53,9 +53,17 @@ Future<List<({String name, String data})>> pickWebsiteImages(int limit) async {
       final canvas = html.CanvasElement(width: w, height: h);
       canvas.context2D.drawImageScaled(image, 0, 0, w, h);
       String data = canvas.toDataUrl('image/webp', 0.88);
-      if (data.length > 1050000) data = canvas.toDataUrl('image/webp', 0.76);
-      if (data.length > 1050000 ||
-          !data.startsWith('data:image/webp;base64,')) {
+      if (data.length > 650000) data = canvas.toDataUrl('image/webp', 0.76);
+      while (
+          data.length > 650000 && canvas.width! > 320 && canvas.height! > 320) {
+        final nextWidth = (canvas.width! * 0.8).round();
+        final nextHeight = (canvas.height! * 0.8).round();
+        canvas.width = nextWidth;
+        canvas.height = nextHeight;
+        canvas.context2D.drawImageScaled(image, 0, 0, nextWidth, nextHeight);
+        data = canvas.toDataUrl('image/webp', 0.76);
+      }
+      if (data.length > 650000 || !data.startsWith('data:image/webp;base64,')) {
         throw const FormatException(
             'An image is too large to optimize. Choose a smaller copy.');
       }

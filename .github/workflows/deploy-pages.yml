@@ -35,7 +35,8 @@ jobs:
         env:
           APP_CHECK_WEB_SITE_KEY: ${{ vars.APP_CHECK_WEB_SITE_KEY }}
           WEBSITE_MEDIA_API_URL: ${{ vars.WEBSITE_MEDIA_API_URL }}
-        run: flutter build web --release --no-wasm-dry-run --base-href "/${{ github.event.repository.name }}/" --dart-define="WEBSITE_MEDIA_API_URL=$WEBSITE_MEDIA_API_URL" --dart-define="APP_CHECK_WEB_SITE_KEY=$APP_CHECK_WEB_SITE_KEY"
+          WEBSITE_MEDIA_STAGED_UPLOADS: ${{ vars.WEBSITE_MEDIA_STAGED_UPLOADS }}
+        run: flutter build web --release --no-wasm-dry-run --base-href "/${{ github.event.repository.name }}/" --dart-define="WEBSITE_MEDIA_API_URL=$WEBSITE_MEDIA_API_URL" --dart-define="WEBSITE_MEDIA_STAGED_UPLOADS=$WEBSITE_MEDIA_STAGED_UPLOADS" --dart-define="APP_CHECK_WEB_SITE_KEY=$APP_CHECK_WEB_SITE_KEY"
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

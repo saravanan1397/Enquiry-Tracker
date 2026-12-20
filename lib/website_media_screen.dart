@@ -16,6 +16,8 @@ class WebsiteMediaScreen extends StatefulWidget {
 
 class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
   static const endpoint = String.fromEnvironment('WEBSITE_MEDIA_API_URL');
+  static const stagedUploads =
+      bool.fromEnvironment('WEBSITE_MEDIA_STAGED_UPLOADS');
   static const maxOffers = 15;
   final _drafts = <({String name, String data})>[];
   final _descriptions = <String>[];
@@ -172,17 +174,40 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
             _descriptions.any((value) => value.trim().isEmpty)) {
           throw StateError('Choose images and enter their descriptions.');
         }
-        final result = await _request('POST', {
-          'section': _section,
-          'images': [
-            for (var i = 0; i < _drafts.length; i++)
-              {
-                'image': _drafts[i].data,
-                'caption': '',
-                'alt': _descriptions[i].trim()
-              },
-          ],
-        });
+        final Map<String, dynamic> result;
+        if (stagedUploads) {
+          final receipts = <String>[];
+          for (var i = 0; i < _drafts.length; i++) {
+            final staged = await _request('POST', {
+              'section': _section,
+              'stage': true,
+              'image': _drafts[i].data,
+              'caption': '',
+              'alt': _descriptions[i].trim(),
+            });
+            final receipt = staged['receipt'];
+            if (receipt is! String || receipt.isEmpty) {
+              throw StateError('Invalid upload confirmation.');
+            }
+            receipts.add(receipt);
+          }
+          result = await _request('POST', {
+            'section': _section,
+            'receipts': receipts,
+          });
+        } else {
+          result = await _request('POST', {
+            'section': _section,
+            'images': [
+              for (var i = 0; i < _drafts.length; i++)
+                {
+                  'image': _drafts[i].data,
+                  'caption': '',
+                  'alt': _descriptions[i].trim()
+                },
+            ],
+          });
+        }
         if (!mounted) return;
         setState(() {
           _loadItems(result);
