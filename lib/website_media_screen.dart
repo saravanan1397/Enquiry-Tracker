@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -29,6 +30,7 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
   List<Map<String, dynamic>>? _liveItems;
   bool _loaded = false;
   bool _verificationNeeded = false;
+  final _previews = <String, Future<Uint8List>>{};
   Timer? _poll;
 
   List<Map<String, dynamic>> get _current =>
@@ -62,12 +64,12 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
   }
 
   Future<Map<String, dynamic>> _request(String method,
-      [Map<String, dynamic>? body]) async {
+      [Map<String, dynamic>? body, String? preview]) async {
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
     if (token == null) throw StateError('Sign in as an authorized admin.');
     final base = endpoint.replaceFirst(RegExp(r'/+$'), '');
     final (status, response) = await requestWebsiteMedia(
-      '$base/media',
+      '$base/media${preview == null ? '' : '?preview=$preview'}',
       method,
       token,
       body == null ? null : jsonEncode(body),
@@ -82,6 +84,17 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
     }
     return map;
   }
+
+  Future<Uint8List> _preview(String id) => _previews.putIfAbsent(id, () async {
+        final response = await _request('GET', null, id);
+        final image = response['image'];
+        if (image is! String ||
+            image.length > 960000 ||
+            !RegExp(r'^data:image/(webp|png|jpeg);base64,').hasMatch(image)) {
+          throw StateError('Image preview unavailable.');
+        }
+        return base64Decode(image.substring(image.indexOf(',') + 1));
+      });
 
   List<Map<String, dynamic>> _validateItems(dynamic value) {
     if (value is! List || value.length > 200) {
@@ -109,6 +122,8 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
         ? null
         : _validateItems(response['liveItems']);
     _items = items;
+    final ids = items.map((item) => item['id']).toSet();
+    _previews.removeWhere((id, _) => !ids.contains(id));
     _liveItems = live;
     _loaded = true;
   }
@@ -153,6 +168,7 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
   }
 
   Future<void> _refresh() => _run(() async {
+        _previews.clear();
         final result = await _request('GET');
         if (mounted) setState(() => _loadItems(result));
       });
@@ -508,17 +524,35 @@ class _WebsiteMediaScreenState extends State<WebsiteMediaScreen> {
                                     fit: BoxFit.contain,
                                     errorBuilder: (_, __, ___) => const Icon(
                                         Icons.image_not_supported_outlined))
-                                : const Center(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.cloud_sync_outlined,
-                                            size: 32),
-                                        SizedBox(height: 6),
-                                        Text('Preview not available'),
-                                      ],
-                                    ),
-                                  )),
+                                : inRepo
+                                    ? FutureBuilder<Uint8List>(
+                                        future: _preview(item['id'] as String),
+                                        builder: (context, snapshot) {
+                                          if (snapshot.hasData) {
+                                            return Image.memory(snapshot.data!,
+                                                fit: BoxFit.contain);
+                                          }
+                                          if (!snapshot.hasError) {
+                                            return const Center(
+                                                child:
+                                                    CircularProgressIndicator());
+                                          }
+                                          return const Center(
+                                              child:
+                                                  Text('Preview unavailable'));
+                                        },
+                                      )
+                                    : const Center(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.cloud_sync_outlined,
+                                                size: 32),
+                                            SizedBox(height: 6),
+                                            Text('Preview not available'),
+                                          ],
+                                        ),
+                                      )),
                         Padding(
                             padding: const EdgeInsets.all(12),
                             child: Column(

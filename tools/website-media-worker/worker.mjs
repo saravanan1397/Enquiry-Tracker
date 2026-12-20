@@ -75,7 +75,10 @@ export function createHandler(fetcher = fetch, verifier = verifyFirebase) {
         'Access-Control-Allow-Headers': 'Authorization,Content-Type'} : {}) }});
     try {
       const cfg = config(env), url = new URL(req.url);
-      if (url.protocol !== 'https:' || url.pathname !== '/media' || url.search) return reply(404, {error:'Not found.'});
+      const preview = url.searchParams.get('preview');
+      if (url.protocol !== 'https:' || url.pathname !== '/media' ||
+          (url.search && (url.searchParams.size !== 1 || !preview || !idPattern.test(preview) || !['GET','OPTIONS'].includes(req.method))))
+        return reply(404, {error:'Not found.'});
       if (req.headers.get('origin') !== cfg.origin) return reply(403, {error:'Unauthorized origin.'});
       origin = cfg.origin;
       if (req.method === 'OPTIONS') return reply(204, null);
@@ -124,6 +127,15 @@ export function createHandler(fetcher = fetch, verifier = verifyFirebase) {
         } catch { return null; }
       };
       const result = async commit => ({items:publicItems(items), liveItems:await liveItems(), ...(commit ? {commit} : {})});
+      if (req.method === 'GET' && preview) {
+        const item = items.find(i => i.id === preview);
+        if (!item) fail(404, 'Image not found.');
+        const image = await call('/contents/' + path(item) + '?ref=' + head);
+        if (image.encoding !== 'base64' || typeof image.content !== 'string' || image.content.length > 950000)
+          fail(502, 'Image preview unavailable.');
+        const content = image.content.replace(/\s/g, '');
+        return reply(200, {image: 'data:image/' + (item.ext === 'jpg' ? 'jpeg' : item.ext) + ';base64,' + content});
+      }
       if (req.method === 'GET') return reply(200, await result());
       const added = [], removed = [];
       if (req.method === 'POST') {

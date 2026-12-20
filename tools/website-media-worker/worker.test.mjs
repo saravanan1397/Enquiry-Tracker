@@ -49,6 +49,7 @@ test('origin, auth, rate limit and staged publish/delete flow', async () => {
     if (url.startsWith('https://shop.example')) return new Response('',{status:404});
     const route = new URL(url).pathname;
     const body = opts.body && JSON.parse(opts.body);
+    if (route.includes('/contents/images/offers/')) return Response.json({encoding:'base64', content:webp.split(',')[1]});
     if (route.startsWith('/app/installations/')) return Response.json({token:'installation'});
     if (route.endsWith('/git/blobs')) { staged++; return Response.json({sha}); }
     if (route.includes('/git/ref/heads/')) return Response.json({object:{sha}});
@@ -69,6 +70,14 @@ test('origin, auth, rate limit and staged publish/delete flow', async () => {
   assert.equal(stage.status,200);
   const {receipt} = await stage.json();
   assert.equal((await send('POST',{section:'offers',receipts:[receipt]})).status,200);
+  const preview = await handler(new Request('https://worker.example/media?preview=' + manifest.items[0].id, {
+    headers:{origin:env.ADMIN_ORIGIN,authorization:'Bearer '+token},
+  }),env);
+  assert.equal(preview.status,200);
+  assert.equal((await preview.json()).image,webp);
+  assert.equal((await handler(new Request('https://worker.example/media?preview=' + manifest.items[0].id, {
+    headers:{origin:env.ADMIN_ORIGIN,authorization:'Bearer invalid'},
+  }),env)).status,401);
   assert.equal(staged,1); assert.equal(commits,1);
   assert.equal((await send('DELETE',{section:'offers',all:true,expectedIds:[id]})).status,409);
   assert.equal((await send('DELETE',{section:'offers',all:true,expectedIds:manifest.items.map(i=>i.id)})).status,200);
