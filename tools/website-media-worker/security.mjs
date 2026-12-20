@@ -34,6 +34,7 @@ export async function signJwt(payload, pem, header = { alg: 'RS256', typ: 'JWT' 
 }
 let keysCache;
 export async function verifyFirebase(token, env, fetcher = fetch) {
+  let stage = 'token';
   try {
     if (token.length > 8192) throw Error();
     const parts = token.split('.');
@@ -45,7 +46,8 @@ export async function verifyFirebase(token, env, fetcher = fetch) {
         typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 128 ||
         !Number.isInteger(claims.exp) || claims.exp <= now || !Number.isInteger(claims.iat) || claims.iat > now + 30 ||
         !Number.isInteger(claims.auth_time) || claims.auth_time > now + 30) throw Error();
-    if (!keysCache || keysCache.until < Date.now()) {
+    stage = 'signing-keys';
+    if (!keysCache || keysCache.until < Date.now() || !keysCache.keys.some(k => k.kid === header.kid)) {
       const res = await fetcher('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com', { redirect: 'error', signal: AbortSignal.timeout(8000) });
       if (!res.ok) throw Error();
       const { keys } = await res.json();
@@ -54,23 +56,30 @@ export async function verifyFirebase(token, env, fetcher = fetch) {
     }
     const jwk = keysCache.keys.find(k => k.kid === header.kid && k.kty === 'RSA' && k.alg === 'RS256' && k.use === 'sig');
     if (!jwk) throw Error();
+    stage = 'signature';
     const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
     if (!await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, decode64(parts[2]), enc.encode(parts[0] + '.' + parts[1]))) throw Error();
     if (!env.WEBSITE_MEDIA_ADMIN_UIDS.split(',').map(s => s.trim()).includes(claims.sub))
       fail(403, 'This account is not enabled for website publishing.');
     if (claims.email_verified !== true) fail(403, 'Verify your owner email in Firebase, then sign out and sign in again.');
+    stage = 'account-lookup';
     const response = await fetcher('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(env.FIREBASE_WEB_API_KEY), {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: token }),
     });
     if (!response.ok) fail(503, 'Publisher account verification is unavailable. Check the Firebase service configuration.');
     const user = (await response.json()).users?.[0];
-    if (!user || user.localId !== claims.sub || user.disabled === true || user.emailVerified !== true ||
-        typeof user.validSince !== 'string' || !/^\d+$/.test(user.validSince) || claims.auth_time < Number(user.validSince)) throw Error();
+    if (!user || user.localId !== claims.sub || user.disabled === true || user.emailVerified !== true)
+      fail(403, 'The Firebase owner account is disabled or not verified.');
+    if (typeof user.validSince !== 'string' || !/^\d+$/.test(user.validSince))
+      fail(503, 'Firebase did not return the account revocation status. Check publisher configuration.');
+    if (claims.auth_time < Number(user.validSince)) fail(401, 'Your session was revoked. Sign out and sign in again.');
     return claims;
   } catch (error) {
     if (error instanceof Failure) throw error;
-    fail(401, 'Sign in again with an authorized publisher account.');
+    if (stage === 'signing-keys' || stage === 'account-lookup')
+      fail(503, 'Firebase verification service unavailable (' + stage + ').');
+    fail(401, 'Publisher sign-in verification failed (' + stage + ').');
   }
 }
 async function receiptKey(secret) {
